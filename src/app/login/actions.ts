@@ -22,7 +22,14 @@ export async function signIn(_: ActionState, fd: FormData): Promise<ActionState>
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error || !data.user) {
-    return { error: lang === "ru" ? "Неверный email или пароль" : "Email yoki parol noto‘g‘ri", ts: Date.now() };
+    const invalid = !error || error.code === "invalid_credentials" || /invalid login credentials/i.test(error.message);
+    if (!invalid) console.error("[login] auth error", error.status, error.code, error.message);
+    return {
+      error: invalid
+        ? (lang === "ru" ? "Неверный email или пароль" : "Email yoki parol noto‘g‘ri")
+        : (lang === "ru" ? "Ошибка сервиса входа" : "Kirish xizmatida xato") + ` (${error.code ?? error.status ?? "unknown"}: ${error.message.slice(0, 120)})`,
+      ts: Date.now(),
+    };
   }
   const { data: profile } = await supabase.from("users").select("role, is_active").eq("id", data.user.id).maybeSingle();
   if (!profile || !profile.is_active) {
