@@ -18,6 +18,14 @@ let cached: z.infer<typeof schema> | null = null;
 
 /** Server-side environment. Secrets never reach the browser bundle (server-only import). */
 export function env() {
-  if (!cached) cached = schema.parse(process.env);
+  if (!cached) {
+    const parsed = schema.parse(process.env);
+    // On Vercel production, use the real production domain (follows custom domains too).
+    const vercelUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    if (vercelUrl && process.env.VERCEL_ENV === "production") {
+      parsed.APP_URL = `https://${vercelUrl}`;
+    }
+    cached = parsed;
+  }
   return cached;
 }
