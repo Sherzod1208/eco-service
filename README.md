@@ -51,7 +51,7 @@ npm run lint          # ESLint
 npm run typecheck     # tsc --noEmit
 npm test              # vitest: unit + lokal Supabase'ga qarshi to‘liq oqim testi
 npm run build         # production build
-BASE_URL=http://localhost:3000 node scripts/smoke.mjs   # barcha rollar × barcha sahifalar, desktop + mobil
+BASE_URL=http://localhost:3000 npm run smoke   # barcha rollar × barcha sahifalar, desktop + mobil
 ```
 
 `tests/integration/flow.test.ts` faqat lokal Supabase ishlayotganda ishlaydi (production URL'da o‘zini o‘tkazib yuboradi). U quyidagilarni tekshiradi: bot orqali ro‘yxatdan o‘tish, chek yuklash, moliya tasdiqlashi abonementni faollashtirishi, ikki marta tasdiqlash va takroriy tranzaksiya rad etilishi, vazifalarning bir marta yaratilishi, ishchilar izolyatsiyasi (RLS), QR + rasm bilan bajarish, offline navbatning takroriy yuborilishi, muddati o‘tgan abonementning serverda bloklanishi, muddatidan oldin uzaytirish, KPI va P&L, bloklangan foydalanuvchi, eslatmalarning idempotentligi.
