@@ -2,7 +2,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient, hasServiceKey } from "@/lib/supabase/admin";
 import { ROLE_HOME, type AppRole } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { getLang } from "@/lib/i18n/server";
@@ -15,9 +15,11 @@ export async function signIn(_: ActionState, fd: FormData): Promise<ActionState>
   if (!email || !password) return { error: lang === "ru" ? "Введите email и пароль" : "Email va parolni kiriting", ts: Date.now() };
 
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  const admin = createAdminClient();
-  const { data: allowed } = await admin.rpc("hit_rate_limit", { p_bucket: `login:${ip}:${email}`, p_max: 8, p_window_seconds: 600 });
-  if (allowed === false) return { error: errorMessage("rate_limited", lang), ts: Date.now() };
+  // Supabase Auth has its own rate limits; this extra per-IP+email limit needs the service key.
+  if (hasServiceKey()) {
+    const { data: allowed } = await createAdminClient().rpc("hit_rate_limit", { p_bucket: `login:${ip}:${email}`, p_max: 8, p_window_seconds: 600 });
+    if (allowed === false) return { error: errorMessage("rate_limited", lang), ts: Date.now() };
+  }
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });

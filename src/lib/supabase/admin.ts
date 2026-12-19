@@ -14,3 +14,8 @@ export function createAdminClient() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
+
+/** False on deployments without the service key (e.g. the demo): service-only features are skipped. */
+export function hasServiceKey() {
+  return env().SUPABASE_SERVICE_ROLE_KEY.length >= 20;
+}
