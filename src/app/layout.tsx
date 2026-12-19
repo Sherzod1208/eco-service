@@ -11,7 +11,8 @@ export const metadata: Metadata = {
   title: { default: "ECO SERVICE", template: "%s · ECO SERVICE" },
   description: "Chiqindini eshigingizdan olib ketamiz",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icons/logo.svg" },
+  icons: { icon: "/icons/logo.svg", apple: "/icons/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "ECO SERVICE", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {
