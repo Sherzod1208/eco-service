@@ -10,4 +10,7 @@ const HOSTED_ANON_KEY =
 const clean = (v: string | undefined) => (v && /^[\x21-\x7e]+$/.test(v.trim()) ? v.trim() : undefined);
 
 export const SUPABASE_URL = clean(process.env.NEXT_PUBLIC_SUPABASE_URL) ?? HOSTED_URL;
-export const SUPABASE_ANON_KEY = clean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) ?? HOSTED_ANON_KEY;
+// The hosted key is only a valid fallback for the hosted project; any other project
+// (e.g. the demo) must provide its own clean key, never silently reach production.
+export const SUPABASE_ANON_KEY =
+  clean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) ?? (SUPABASE_URL === HOSTED_URL ? HOSTED_ANON_KEY : "");
