@@ -1,4 +1,4 @@
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/public-config";
+import { supabasePublicConfig } from "@/lib/supabase/public-config";
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
@@ -7,8 +7,8 @@ import { cookies } from "next/headers";
 export async function createClient() {
   const cookieStore = await cookies();
   return createServerClient(
-    SUPABASE_URL,
-    SUPABASE_ANON_KEY,
+    supabasePublicConfig().url,
+    supabasePublicConfig().anonKey,
     {
       cookies: {
         getAll: () => cookieStore.getAll(),

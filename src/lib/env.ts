@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/public-config";
+import { supabasePublicConfig } from "@/lib/supabase/public-config";
 
 const schema = z.object({
   // Optional so a demo deployment can run without it (bot, cron and admin actions then refuse).
@@ -21,8 +21,8 @@ export function env() {
   if (!cached) {
     const parsed = {
       ...schema.parse(process.env),
-      NEXT_PUBLIC_SUPABASE_URL: SUPABASE_URL,
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: SUPABASE_ANON_KEY,
+      NEXT_PUBLIC_SUPABASE_URL: supabasePublicConfig().url,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: supabasePublicConfig().anonKey,
     };
     // On Vercel production, use the real production domain (follows custom domains too).
     const vercelUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL;

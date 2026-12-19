@@ -1,4 +1,4 @@
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/public-config";
+import { supabasePublicConfig } from "@/lib/supabase/public-config";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -15,8 +15,8 @@ export async function proxy(request: NextRequest) {
   if (pathname === "/" || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) return response;
 
   const supabase = createServerClient(
-    SUPABASE_URL,
-    SUPABASE_ANON_KEY,
+    supabasePublicConfig().url,
+    supabasePublicConfig().anonKey,
     {
       cookies: {
         getAll: () => request.cookies.getAll(),
