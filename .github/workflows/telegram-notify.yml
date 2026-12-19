@@ -1,0 +1,50 @@
+name: Telegram notify
+
+# Posts pushes to main and opened PRs into the team Telegram group.
+# Repository secrets required: TELEGRAM_NOTIFY_BOT_TOKEN, TELEGRAM_NOTIFY_CHAT_ID
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, reopened, closed]
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send message
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_NOTIFY_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_NOTIFY_CHAT_ID }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          COMMIT_URL: ${{ github.event.head_commit.url }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_ACTION: ${{ github.event.action }}
+          PR_MERGED: ${{ github.event.pull_request.merged }}
+        run: |
+          if [ -z "$BOT_TOKEN" ] || [ -z "$CHAT_ID" ]; then echo "Telegram secrets are not set, skipping"; exit 0; fi
+          if [ "$EVENT" = "push" ]; then
+            FIRST_LINE="$(printf '%s' "$COMMIT_MSG" | head -n 1)"
+            TEXT="🚀 $REPO: main updated by $ACTOR
+          $FIRST_LINE
+          $COMMIT_URL"
+          else
+            if [ "$PR_ACTION" = "closed" ] && [ "$PR_MERGED" = "true" ]; then ICON="✅"; WHAT="merged"
+            elif [ "$PR_ACTION" = "closed" ]; then ICON="✖️"; WHAT="closed"
+            else ICON="📬"; WHAT="$PR_ACTION"; fi
+            TEXT="$ICON $REPO: PR #$PR_NUMBER $WHAT by $ACTOR
+          $PR_TITLE
+          $PR_URL"
+          fi
+          curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT_ID}" \
+            --data-urlencode "text=${TEXT}" \
+            --data-urlencode "disable_web_page_preview=true" > /dev/null
