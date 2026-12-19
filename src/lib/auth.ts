@@ -18,12 +18,13 @@ export type Profile = {
 /** The signed-in staff profile, or null. Blocked users get null (and RLS denies them too). */
 export const getProfile = cache(async (): Promise<Profile | null> => {
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return null;
+  const { data: auth } = await supabase.auth.getClaims();
+  const userId = auth?.claims?.sub;
+  if (!userId) return null;
   const { data } = await supabase
     .from("users")
     .select("id, email, full_name, role, is_active, language, employees(id)")
-    .eq("id", auth.user.id)
+    .eq("id", userId)
     .maybeSingle();
   if (!data || !data.is_active) return null;
   const emp = (data as unknown as { employees: { id: string }[] | { id: string } | null }).employees;
