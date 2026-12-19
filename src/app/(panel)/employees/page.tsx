@@ -44,7 +44,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
     : [{ data: [] }, { data: [] }, { data: [] }];
   const effective = (userId: string, role: string) => {
     const set = new Set((rolePerms ?? []).filter((r) => r.role === role).map((r) => r.permission));
-    for (const u of (userPerms ?? []).filter((x) => x.user_id === userId)) u.granted ? set.add(u.permission) : set.delete(u.permission);
+    for (const u of (userPerms ?? []).filter((x) => x.user_id === userId)) { if (u.granted) set.add(u.permission); else set.delete(u.permission); }
     return set;
   };
 

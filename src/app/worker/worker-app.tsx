@@ -105,10 +105,14 @@ export function WorkerApp(props: {
   const fileRef = useRef<HTMLInputElement>(null);
   const photoTarget = useRef<string | null>(null);
 
-  // server data is the source of truth; cache it for offline use
-  useEffect(() => {
+  // server data is the source of truth (re-sync after router.refresh) and is cached for offline use
+  const [serverData, setServerData] = useState(props.initialTasks);
+  if (serverData !== props.initialTasks) {
+    setServerData(props.initialTasks);
     setTasks(props.initialTasks);
     setAttendance(props.attendance);
+  }
+  useEffect(() => {
     saveCache({ date: props.date, tasks: props.initialTasks, attendance: props.attendance });
   }, [props.initialTasks, props.attendance, props.date]);
 
@@ -136,6 +140,8 @@ export function WorkerApp(props: {
   useEffect(() => {
     const on = () => { setOnline(true); sync(); };
     const off = () => setOnline(false);
+    // sync with the browser's network state (external system)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setOnline(navigator.onLine);
     if (!navigator.onLine) {
       const c = loadCache<{ date: string; tasks: WorkerTask[]; attendance: Attendance }>();
@@ -381,6 +387,7 @@ export function WorkerApp(props: {
                         <div className="flex gap-2 text-[11px] font-semibold">
                           <span className={cn("flex items-center gap-1 rounded-full px-2 py-1", d.qrToken ? "bg-ok/15 text-ok" : "bg-muted/10 text-muted")}><QrCode className="size-3" /> QR {d.qrToken ? "✓" : "—"}</span>
                           <span className={cn("flex items-center gap-1 rounded-full px-2 py-1", d.photo ? "bg-ok/15 text-ok" : "bg-muted/10 text-muted")}><Camera className="size-3" /> {d.photo ? "✓" : "—"}</span>
+                          {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview */}
                           {d.photo && <img src={d.photo.url} alt="" className="ml-auto size-10 rounded-lg object-cover" />}
                         </div>
                         <Button size="xl" variant="success" className="w-full" disabled={busy === t.id} onClick={() => act(t, "done")}>

@@ -4,7 +4,6 @@ import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { PageHeader } from "@/components/panel/page";
-import { Card } from "@/components/ui/card";
 import { Badge, STATUS_TONE } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
@@ -19,6 +18,24 @@ const ORG: Record<string, string> = { mahalla: "Mahalla", jek: "JEK", management
 type Lead = { id: string; org_type: string; name: string; contact_person: string | null; phone: string | null; email: string | null; district_id: string | null; status: string; potential_apartments: number | null; next_contact_at: string | null; notes: string | null; rejection_reason: string | null; is_demo: boolean;
   activities: { id: string; kind: string; body: string; created_at: string; to_status: string | null }[] };
 
+function LeadForm({ lead, t, districts }: { lead?: Lead; t: (k: string) => string; districts: { id: string; name: string }[] }) {
+  return (
+    <ActionForm action={saveLead} className="grid gap-3 sm:grid-cols-2" resetOnSuccess={!lead}>
+      <input type="hidden" name="id" value={lead?.id ?? ""} />
+      <Field label="Tashkilot turi"><Select name="org_type" defaultValue={lead?.org_type ?? "mahalla"}>{Object.entries(ORG).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+      <Field label={t("common.name")}><Input name="name" defaultValue={lead?.name} required /></Field>
+      <Field label="Mas’ul shaxs"><Input name="contact_person" defaultValue={lead?.contact_person ?? ""} /></Field>
+      <Field label={t("common.phone")}><Input name="phone" defaultValue={lead?.phone ?? ""} /></Field>
+      <Field label="Email"><Input name="email" type="email" defaultValue={lead?.email ?? ""} /></Field>
+      <Field label={t("common.district")}><Select name="district_id" defaultValue={lead?.district_id ?? ""}><option value="">—</option>{districts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></Field>
+      <Field label="Potensial xonadonlar"><Input name="potential_apartments" type="number" min={0} defaultValue={lead?.potential_apartments ?? ""} /></Field>
+      <Field label="Keyingi aloqa"><Input name="next_contact_at" type="datetime-local" defaultValue={lead?.next_contact_at?.slice(0, 16) ?? ""} /></Field>
+      <Field label={t("common.notes")} className="sm:col-span-2"><Textarea name="notes" defaultValue={lead?.notes ?? ""} /></Field>
+      <SubmitButton className="sm:col-span-2">{t("common.save")}</SubmitButton>
+    </ActionForm>
+  );
+}
+
 export default async function CrmPage() {
   const me = await requireStaff(["super_admin", "commercial_manager"]);
   const { t } = await getT();
@@ -30,26 +47,11 @@ export default async function CrmPage() {
   const leads = (data ?? []) as Lead[];
   const canEdit = ["super_admin", "commercial_manager"].includes(me.role);
 
-  const LeadForm = ({ lead }: { lead?: Lead }) => (
-    <ActionForm action={saveLead} className="grid gap-3 sm:grid-cols-2" resetOnSuccess={!lead}>
-      <input type="hidden" name="id" value={lead?.id ?? ""} />
-      <Field label="Tashkilot turi"><Select name="org_type" defaultValue={lead?.org_type ?? "mahalla"}>{Object.entries(ORG).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
-      <Field label={t("common.name")}><Input name="name" defaultValue={lead?.name} required /></Field>
-      <Field label="Mas’ul shaxs"><Input name="contact_person" defaultValue={lead?.contact_person ?? ""} /></Field>
-      <Field label={t("common.phone")}><Input name="phone" defaultValue={lead?.phone ?? ""} /></Field>
-      <Field label="Email"><Input name="email" type="email" defaultValue={lead?.email ?? ""} /></Field>
-      <Field label={t("common.district")}><Select name="district_id" defaultValue={lead?.district_id ?? ""}><option value="">—</option>{(districts ?? []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></Field>
-      <Field label="Potensial xonadonlar"><Input name="potential_apartments" type="number" min={0} defaultValue={lead?.potential_apartments ?? ""} /></Field>
-      <Field label="Keyingi aloqa"><Input name="next_contact_at" type="datetime-local" defaultValue={lead?.next_contact_at?.slice(0, 16) ?? ""} /></Field>
-      <Field label={t("common.notes")} className="sm:col-span-2"><Textarea name="notes" defaultValue={lead?.notes ?? ""} /></Field>
-      <SubmitButton className="sm:col-span-2">{t("common.save")}</SubmitButton>
-    </ActionForm>
-  );
 
   return (
     <>
       <PageHeader title="CRM" description="Mahallalar, JEK, boshqaruv kompaniyalari va uchastka nozirlari bilan ishlash"
-        actions={canEdit && <Dialog wide title="Yangi potensial mijoz" trigger={<Button><Plus /> {t("common.add")}</Button>}><LeadForm /></Dialog>} />
+        actions={canEdit && <Dialog wide title="Yangi potensial mijoz" trigger={<Button><Plus /> {t("common.add")}</Button>}><LeadForm t={t} districts={districts ?? []} /></Dialog>} />
       <div className="flex gap-3 overflow-x-auto pb-4">
         {STAGES.map((s) => {
           const items = leads.filter((l) => l.status === s);
@@ -74,7 +76,7 @@ export default async function CrmPage() {
                     </button>}>
                     <div className="grid gap-5 md:grid-cols-2">
                       <div>
-                        {canEdit && <LeadForm lead={l} />}
+                        {canEdit && <LeadForm lead={l} t={t} districts={districts ?? []} />}
                       </div>
                       <div className="space-y-4">
                         {canEdit && (<>

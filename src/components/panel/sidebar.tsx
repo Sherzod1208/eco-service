@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Menu, X, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/logo";
@@ -13,7 +13,8 @@ type Group = { label: string; items: { href: string; label: string; icon: string
 export function Sidebar({ groups, user, isDemo }: { groups: Group[]; user: { name: string; role: string }; isDemo: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(false), [pathname]);
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) { setLastPath(pathname); setOpen(false); }
 
   const nav = (
     <div className="flex h-full flex-col">

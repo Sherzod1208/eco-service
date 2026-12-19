@@ -21,6 +21,8 @@ export function Notifications({ userId }: { userId: string }) {
   }, [userId]);
 
   useEffect(() => {
+    // initial fetch from Supabase (external system); realtime keeps it fresh afterwards
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
     const sb = createClient();
     const ch = sb.channel("notif-" + userId)

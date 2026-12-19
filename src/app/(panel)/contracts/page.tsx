@@ -19,6 +19,26 @@ const ST: Record<string, "gray" | "yellow" | "green" | "red" | "blue"> = { draft
 type C = { id: string; kind: string; number: string | null; title: string; status: string; signed_on: string | null; valid_until: string | null; amount: number | null; storage_path: string | null; notes: string | null; lead_id: string | null; employee_id: string | null;
   lead: { name: string } | null; employee: { full_name: string } | null };
 
+function Form({ c, t, leads, emps }: { c?: C; t: (k: string) => string; leads: { id: string; name: string }[]; emps: { id: string; full_name: string }[] }) {
+  return (
+    <ActionForm action={saveContract} className="grid gap-3 sm:grid-cols-2" resetOnSuccess={!c}>
+      <input type="hidden" name="id" value={c?.id ?? ""} />
+      <Field label="Turi"><Select name="kind" defaultValue={c?.kind ?? "organization"}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+      <Field label="Raqami"><Input name="number" defaultValue={c?.number ?? ""} /></Field>
+      <Field label="Nomi" className="sm:col-span-2"><Input name="title" defaultValue={c?.title} required /></Field>
+      <Field label="CRM tashkilot"><Select name="lead_id" defaultValue={c?.lead_id ?? ""}><option value="">—</option>{leads.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>
+      <Field label={t("common.employee")}><Select name="employee_id" defaultValue={c?.employee_id ?? ""}><option value="">—</option>{emps.map((l) => <option key={l.id} value={l.id}>{l.full_name}</option>)}</Select></Field>
+      <Field label={t("common.status")}><Select name="status" defaultValue={c?.status ?? "draft"}>{Object.keys(ST).map((s) => <option key={s} value={s}>{s}</option>)}</Select></Field>
+      <Field label={`${t("common.amount")} (so‘m)`}><Input name="amount" type="number" min={0} defaultValue={c?.amount ?? ""} /></Field>
+      <Field label="Imzolangan sana"><Input name="signed_on" type="date" defaultValue={c?.signed_on ?? ""} /></Field>
+      <Field label="Amal qilish muddati"><Input name="valid_until" type="date" defaultValue={c?.valid_until ?? ""} /></Field>
+      <Field label="Fayl (PDF, DOCX, rasm)" className="sm:col-span-2"><Input name="file" type="file" accept=".pdf,.doc,.docx,image/*" className="py-2" /></Field>
+      <Field label={t("common.notes")} className="sm:col-span-2"><Textarea name="notes" defaultValue={c?.notes ?? ""} /></Field>
+      <SubmitButton className="sm:col-span-2">{t("common.save")}</SubmitButton>
+    </ActionForm>
+  );
+}
+
 export default async function ContractsPage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
   await requireStaff(["super_admin", "commercial_manager", "finance_manager"]);
   const { t, lang } = await getT();
@@ -32,27 +52,10 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
   const signed = paths.length ? (await sb.storage.from("documents").createSignedUrls(paths, 600)).data ?? [] : [];
   const urlOf = new Map(signed.map((s) => [s.path, s.signedUrl]));
 
-  const Form = ({ c }: { c?: C }) => (
-    <ActionForm action={saveContract} className="grid gap-3 sm:grid-cols-2" resetOnSuccess={!c}>
-      <input type="hidden" name="id" value={c?.id ?? ""} />
-      <Field label="Turi"><Select name="kind" defaultValue={c?.kind ?? "organization"}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
-      <Field label="Raqami"><Input name="number" defaultValue={c?.number ?? ""} /></Field>
-      <Field label="Nomi" className="sm:col-span-2"><Input name="title" defaultValue={c?.title} required /></Field>
-      <Field label="CRM tashkilot"><Select name="lead_id" defaultValue={c?.lead_id ?? ""}><option value="">—</option>{(leads ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>
-      <Field label={t("common.employee")}><Select name="employee_id" defaultValue={c?.employee_id ?? ""}><option value="">—</option>{(emps ?? []).map((l) => <option key={l.id} value={l.id}>{l.full_name}</option>)}</Select></Field>
-      <Field label={t("common.status")}><Select name="status" defaultValue={c?.status ?? "draft"}>{Object.keys(ST).map((s) => <option key={s} value={s}>{s}</option>)}</Select></Field>
-      <Field label={`${t("common.amount")} (so‘m)`}><Input name="amount" type="number" min={0} defaultValue={c?.amount ?? ""} /></Field>
-      <Field label="Imzolangan sana"><Input name="signed_on" type="date" defaultValue={c?.signed_on ?? ""} /></Field>
-      <Field label="Amal qilish muddati"><Input name="valid_until" type="date" defaultValue={c?.valid_until ?? ""} /></Field>
-      <Field label="Fayl (PDF, DOCX, rasm)" className="sm:col-span-2"><Input name="file" type="file" accept=".pdf,.doc,.docx,image/*" className="py-2" /></Field>
-      <Field label={t("common.notes")} className="sm:col-span-2"><Textarea name="notes" defaultValue={c?.notes ?? ""} /></Field>
-      <SubmitButton className="sm:col-span-2">{t("common.save")}</SubmitButton>
-    </ActionForm>
-  );
 
   return (
     <>
-      <PageHeader title={t("nav.contracts")} actions={<Dialog wide title="Yangi shartnoma" trigger={<Button><Plus /> {t("common.add")}</Button>}><Form /></Dialog>} />
+      <PageHeader title={t("nav.contracts")} actions={<Dialog wide title="Yangi shartnoma" trigger={<Button><Plus /> {t("common.add")}</Button>}><Form t={t} leads={leads ?? []} emps={emps ?? []} /></Dialog>} />
       <Tabs active={sp.kind ?? "all"} items={[{ key: "all", label: t("common.all"), href: "/contracts" }, ...Object.entries(KINDS).map(([k, v]) => ({ key: k, label: v, href: `/contracts?kind=${k}` }))]} />
       <Card className="overflow-hidden">
         <Table>
@@ -68,7 +71,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
                 <TD className="tabular-nums">{c.amount ? formatMoney(c.amount, lang) : "—"}</TD>
                 <TD><div className="flex justify-end gap-1">
                   {c.storage_path && <Button asChild size="sm" variant="outline"><a href={urlOf.get(c.storage_path) ?? "#"} target="_blank" rel="noreferrer"><Paperclip /> Fayl</a></Button>}
-                  <Dialog wide title={c.title} trigger={<Button size="sm" variant="ghost" aria-label="Edit"><Pencil /></Button>}><Form c={c} /></Dialog>
+                  <Dialog wide title={c.title} trigger={<Button size="sm" variant="ghost" aria-label="Edit"><Pencil /></Button>}><Form c={c} t={t} leads={leads ?? []} emps={emps ?? []} /></Dialog>
                 </div></TD>
               </TR>
             ))}
