@@ -40,8 +40,8 @@ Belgilar: ✅ tayyor · 🟡 qisman · ⏳ navbatda · 🔑 egasining ruxsati yo
 - ✅ To‘liq oqim testi lokal Supabase'da (13 ssenariy)
 - ✅ Smoke test: 5 rol × barcha sahifalar × desktop va mobil
 - ✅ build, lint, typecheck
-- ⏳ Hosted Supabase loyihasi va migratsiyalar 🔑
-- ⏳ Vercel deploy 🔑 (production deploydan oldin ruxsat)
+- ✅ Hosted Supabase loyihasi (eco-service, Frankfurt) va migratsiyalar
+- ✅ Vercel deploy
 - ⏳ Haqiqiy rekvizitlar, tariflar va xodimlarni kiritish
 
 ## Keyingi g‘oyalar
