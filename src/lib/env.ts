@@ -3,7 +3,8 @@ import { z } from "zod";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/public-config";
 
 const schema = z.object({
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
+  // Optional so a demo deployment can run without it (bot, cron and admin actions then refuse).
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional().default(""),
   APP_URL: z.string().url().default("http://localhost:3000"),
   TELEGRAM_BOT_TOKEN: z.string().optional().default(""),
   TELEGRAM_WEBHOOK_SECRET: z.string().optional().default(""),
