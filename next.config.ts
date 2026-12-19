@@ -1,16 +1,28 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  poweredByHeader: false,
   turbopack: {
     rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
+      "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },
     },
+  },
+  serverExternalPackages: ["pdfkit", "exceljs"],
+  experimental: {
+    serverActions: { bodySizeLimit: "10mb" },
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Permissions-Policy", value: "camera=(self), geolocation=(self), microphone=()" },
+        ],
+      },
+      // Telegram Mini App is rendered inside Telegram's webview
+      { source: "/miniapp/:path*", headers: [{ key: "X-Frame-Options", value: "ALLOWALL" }] },
+    ];
   },
 };
 

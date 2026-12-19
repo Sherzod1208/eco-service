@@ -1,0 +1,9 @@
+{
+  "name": "ECO SERVICE",
+  "short_name": "ECO SERVICE",
+  "start_url": "/worker",
+  "display": "standalone",
+  "background_color": "#102C25",
+  "theme_color": "#102C25",
+  "icons": [{ "src": "/icons/logo.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
