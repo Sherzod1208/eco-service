@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["fra1"],
+  "crons": [
+    { "path": "/api/cron/expiry-reminders", "schedule": "0 5 * * *" },
+    { "path": "/api/cron/evening-reminders", "schedule": "30 16 * * *" },
+    { "path": "/api/cron/daily-tasks", "schedule": "0 17 * * *" },
+    { "path": "/api/cron/absent-check", "schedule": "30 17 * * *" }
+  ]
+}

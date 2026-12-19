@@ -8,6 +8,7 @@ const nextConfig: NextConfig = {
     },
   },
   serverExternalPackages: ["pdfkit", "exceljs"],
+  outputFileTracingIncludes: { "/api/export/**": ["./src/assets/fonts/**"] },
   experimental: {
     serverActions: { bodySizeLimit: "10mb" },
   },
