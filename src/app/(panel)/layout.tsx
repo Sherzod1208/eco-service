@@ -24,13 +24,15 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   };
   const groups = navFor(profile.role).map((g) => ({
     label: t(g.key),
+    icon: g.icon ?? g.items[0].icon,
+    single: !!g.single,
     items: g.items.map((i) => ({ href: i.href, label: t(i.key), icon: i.icon, badge: badges[i.href] })),
   }));
 
   return (
     <div className="min-h-dvh">
-      <Sidebar groups={groups} user={{ name: profile.full_name, role: t(`role.${profile.role}`) }} isDemo={process.env.APP_ENV !== "production"} />
-      <div className="lg:pl-[264px]">
+      <Sidebar groups={groups} user={{ name: profile.full_name, role: t(`role.${profile.role}`) }} isDemo={process.env.APP_ENV !== "production"} collapseLabel={t("nav.collapse")} />
+      <div className="transition-[padding] lg:pl-[var(--sb-w,264px)]">
         <header className="glass sticky top-0 z-20 flex h-16 items-center justify-end gap-2 border-b border-line px-4 sm:px-8">
           <LangSwitch lang={lang} />
           <ThemeToggle />

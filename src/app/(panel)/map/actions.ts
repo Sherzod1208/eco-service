@@ -1,0 +1,21 @@
+"use server";
+import { requireStaff } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { run, check } from "@/lib/server-action";
+import type { ActionState } from "@/lib/action";
+
+function coords(lat: number, lng: number) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error("invalid_location");
+  return { lat: Math.round(lat * 1e7) / 1e7, lng: Math.round(lng * 1e7) / 1e7 };
+}
+
+export async function setLocation(kind: "building" | "complex", id: string, lat: number, lng: number): Promise<ActionState> {
+  await requireStaff(["super_admin", "commercial_manager", "operations_manager"]);
+  return run(async () => {
+    const sb = await createClient();
+    const table = kind === "building" ? "buildings" : "residential_complexes";
+    const rows = check(await sb.from(table).update(coords(lat, lng)).eq("id", id).select("id"));
+    if (!rows?.length) throw new Error("not_found");
+    return kind === "building" ? "Uy xaritaga joylandi" : "Majmua joyi saqlandi";
+  });
+}
