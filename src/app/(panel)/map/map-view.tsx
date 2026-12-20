@@ -30,6 +30,9 @@ export type MapBuilding = {
 const STYLES = { tun: "https://tiles.openfreemap.org/styles/dark", kun: "https://tiles.openfreemap.org/styles/liberty" } as const;
 type Mode = keyof typeof STYLES;
 const TASHKENT: [number, number] = [69.2797, 41.3111];
+// Kutubxonani sahifa ochilishi bilan yuklay boshlaymiz (komponent kutmasdan)
+const maplibre = typeof window !== "undefined" ? import("maplibre-gl") : null;
+if (typeof window !== "undefined") fetch(STYLES.tun).catch(() => undefined); // uslubni oldindan olib qo'yamiz
 
 const BAND = [
   { min: 80, color: "#A9E86C", label: "80%+" },
@@ -221,7 +224,7 @@ function createEngine(map: MlMap, initial: { buildings: MapBuilding[]; mode: Mod
       map.setStyle(STYLES[m]);
     },
     fly(center: [number, number], zoom = 16.6) {
-      map.flyTo({ center, zoom, pitch: 60, bearing: -25, duration: 2800, essential: true });
+      map.flyTo({ center, zoom, pitch: 50, bearing: -25, duration: 1800, essential: true });
     },
   };
 }
@@ -246,6 +249,7 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
   const [placing, setPlacing] = useState<Placing>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
+  const [ready, setReady] = useState(false);
 
   const complex = complexes.find((c) => c.id === complexId);
   const inComplex = useMemo(() => buildings.filter((b) => b.complexId === complexId), [buildings, complexId]);
@@ -287,18 +291,21 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
     const start = centerOf(complexes.find((c) => c.id === complexId), initialBuildings);
     const startB = initialBuildings.find((b) => b.id === initialBuilding && b.lat !== null);
     (async () => {
-      const ml = await import("maplibre-gl");
+      const ml = await maplibre!;
       if (disposed || !box.current) return;
       map = new ml.Map({
         container: box.current,
         style: STYLES.tun,
         center: startB ? [startB.lng!, startB.lat!] : start ?? TASHKENT,
-        zoom: startB || start ? 16.4 : 11.5,
-        pitch: 60,
+        zoom: startB || start ? 16.2 : 11.5,
+        pitch: 50,
+        fadeDuration: 0,
+        maxTileCacheSize: 200,
         bearing: -25,
         maxPitch: 80,
         attributionControl: { compact: true },
       });
+      map.once("load", () => setReady(true));
       map.addControl(new ml.NavigationControl({ visualizePitch: true }), "bottom-right");
       map.addControl(new ml.GeolocateControl({ trackUserLocation: false }), "bottom-right");
       engine.current = createEngine(map, { buildings: initialBuildings, mode: "tun" }, {
@@ -347,6 +354,15 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
     <div className="relative -mx-4 -my-6 h-[calc(100dvh-4rem)] overflow-hidden bg-[#050b09] sm:-mx-8 sm:-my-8">
       {/* inline: maplibre CSS (layer'siz) Tailwind klassini bosib ketadi */}
       <div ref={box} style={{ position: "absolute", inset: 0 }} />
+
+      {!ready && (
+        <div className="absolute inset-0 z-10 grid place-items-center">
+          <div className="flex items-center gap-3 rounded-2xl bg-[rgba(12,28,24,.8)] px-5 py-3 text-sm font-semibold text-white">
+            <span className="size-4 animate-spin rounded-full border-2 border-lime border-t-transparent" />
+            Xarita yuklanmoqda…
+          </div>
+        </div>
+      )}
 
       {/* uy yorliqlari */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">

@@ -1,3 +1,4 @@
+import { preconnect } from "react-dom";
 import { requireStaff } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { tashkentToday } from "@/lib/format";
@@ -6,6 +7,7 @@ import { MapView, type MapBuilding, type MapComplex } from "./map-view";
 export const metadata = { title: "Xarita 3D · ECO SERVICE" };
 
 export default async function MapPage({ searchParams }: { searchParams: Promise<{ building?: string }> }) {
+  preconnect("https://tiles.openfreemap.org", { crossOrigin: "anonymous" });
   const me = await requireStaff(["super_admin", "commercial_manager", "operations_manager"]);
   const { building } = await searchParams;
   const sb = await createClient();
