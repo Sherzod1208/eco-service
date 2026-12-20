@@ -8,8 +8,36 @@ export type TelegramWebAppUser = { id: number; first_name?: string; last_name?: 
  * Returns the user when the HMAC matches and auth_date is fresh, otherwise null.
  */
 export function verifyInitData(initData: string, botToken: string, maxAgeSeconds = 24 * 3600, now = Date.now()): TelegramWebAppUser | null {
-  if (!initData || !botToken) return null;
-  const params = new URLSearchParams(initData);
+  const params = verifyWebAppData(initData, botToken, maxAgeSeconds, now);
+  if (!params) return null;
+  try {
+    const user = JSON.parse(params.get("user") ?? "null") as TelegramWebAppUser | null;
+    return user && typeof user.id === "number" ? user : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Validates the signed string returned by WebApp.requestContact() (same HMAC scheme as initData).
+ * Returns the contact only when it belongs to the expected Telegram user.
+ */
+export function verifyContactResponse(raw: string, botToken: string, telegramId: number, now = Date.now()) {
+  const params = verifyWebAppData(raw, botToken, 600, now);
+  if (!params) return null;
+  try {
+    const contact = JSON.parse(params.get("contact") ?? "null") as { phone_number?: string; user_id?: number; first_name?: string; last_name?: string } | null;
+    if (!contact?.phone_number || contact.user_id !== telegramId) return null;
+    return contact as { phone_number: string; user_id: number; first_name?: string; last_name?: string };
+  } catch {
+    return null;
+  }
+}
+
+/** Shared HMAC check for Telegram WebApp signed data. Returns the params without the hash, or null. */
+export function verifyWebAppData(raw: string, botToken: string, maxAgeSeconds: number, now = Date.now()): URLSearchParams | null {
+  if (!raw || !botToken) return null;
+  const params = new URLSearchParams(raw);
   const hash = params.get("hash");
   if (!hash || !/^[0-9a-f]{64}$/.test(hash)) return null;
   params.delete("hash");
@@ -20,12 +48,7 @@ export function verifyInitData(initData: string, botToken: string, maxAgeSeconds
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
   const authDate = Number(params.get("auth_date"));
   if (!authDate || now / 1000 - authDate > maxAgeSeconds) return null;
-  try {
-    const user = JSON.parse(params.get("user") ?? "null") as TelegramWebAppUser | null;
-    return user && typeof user.id === "number" ? user : null;
-  } catch {
-    return null;
-  }
+  return params;
 }
 
 /** Test helper / reference implementation: builds a signed initData string. */

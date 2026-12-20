@@ -142,6 +142,14 @@ async function onMessage(ctx: Ctx, m: TgMessage) {
     const apts = await ctx.apartments();
     if (apts.length && ctx.customer?.accepted_terms_at) return ctx.menu();
     if (apts.length) return askTariff(ctx, apts[0].id);
+    if (ctx.deps.appUrl.startsWith("https://")) {
+      // continue the registration in the Mini App (address → tariff → payment)
+      await ctx.save("menu", {}, true);
+      await ctx.reply(ctx.lang === "ru" ? "✅ Номер принят." : "✅ Raqam qabul qilindi.", ctx.menuKeyboard());
+      return ctx.reply(ctx.lang === "ru" ? "Выберите адрес и тариф в приложении 👇" : "Manzil va tarifni ilovada tanlang 👇", {
+        inline_keyboard: [[{ text: ctx.b.app, web_app: { url: `${ctx.deps.appUrl}/miniapp` } }], [{ text: ctx.lang === "ru" ? "Продолжить в чате" : "Chatda davom etish", callback_data: "addaddr" }]],
+      });
+    }
     return askComplex(ctx);
   }
 

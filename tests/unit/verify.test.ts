@@ -29,3 +29,23 @@ describe("verifyInitData", () => {
     expect(verifyInitData(signInitData({ auth_date: authDate, user }, TOKEN), "", 3600, now)).toBeNull();
   });
 });
+
+describe("verifyContactResponse", () => {
+  const TOKEN = "123456:TEST-TOKEN";
+  const now = 1_800_000_000_000;
+  const authDate = String(Math.floor(now / 1000) - 10);
+  const contact = (userId: number) => JSON.stringify({ user_id: userId, phone_number: "998901234567", first_name: "Ali" });
+
+  it("accepts a signed contact of the same user", async () => {
+    const { verifyContactResponse } = await import("@/lib/telegram/verify");
+    const raw = signInitData({ auth_date: authDate, contact: contact(42) }, TOKEN);
+    expect(verifyContactResponse(raw, TOKEN, 42, now)?.phone_number).toBe("998901234567");
+  });
+  it("rejects someone else's contact, tampering and stale data", async () => {
+    const { verifyContactResponse } = await import("@/lib/telegram/verify");
+    expect(verifyContactResponse(signInitData({ auth_date: authDate, contact: contact(7) }, TOKEN), TOKEN, 42, now)).toBeNull();
+    expect(verifyContactResponse(signInitData({ auth_date: authDate, contact: contact(42) }, TOKEN).replace("Ali", "Bob"), TOKEN, 42, now)).toBeNull();
+    const old = String(Math.floor(now / 1000) - 3600);
+    expect(verifyContactResponse(signInitData({ auth_date: old, contact: contact(42) }, TOKEN), TOKEN, 42, now)).toBeNull();
+  });
+});

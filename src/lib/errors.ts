@@ -27,6 +27,13 @@ const messages: Record<string, { uz: string; ru: string }> = {
   entrance_not_found: { uz: "Pod’yezd topilmadi", ru: "Подъезд не найден" },
   building_not_found: { uz: "Bino topilmadi", ru: "Дом не найден" },
   tariff_not_found: { uz: "Tarif topilmadi", ru: "Тариф не найден" },
+  unauthorized: { uz: "Ilovani bot orqali qayta oching", ru: "Откройте приложение заново через бот" },
+  not_registered: { uz: "Avval ro‘yxatdan o‘ting", ru: "Сначала зарегистрируйтесь" },
+  invalid_contact: { uz: "O‘zingizning raqamingizni ulashing", ru: "Поделитесь своим номером" },
+  phone_taken: { uz: "Bu raqam boshqa Telegram akkauntga bog‘langan", ru: "Этот номер привязан к другому аккаунту" },
+  receipt_invalid: { uz: "Chek rasm (JPG, PNG) yoki PDF bo‘lishi kerak, 10 MB gacha", ru: "Чек: фото (JPG, PNG) или PDF до 10 МБ" },
+  terms_required: { uz: "Xizmat shartlariga rozilik bering", ru: "Примите условия услуги" },
+  text_required: { uz: "Matnni yozing", ru: "Напишите текст" },
   rate_limited: { uz: "Juda ko‘p urinish. Birozdan so‘ng qayta urinib ko‘ring", ru: "Слишком много попыток" },
 };
 
