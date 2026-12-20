@@ -67,7 +67,7 @@ export default async function BuildingsPage({ searchParams }: { searchParams: Pr
               const a = agg(b.id);
               return (
                 <TR key={b.id}>
-                  <TD><Link href={`/apartments?building=${b.id}`} className="font-bold hover:underline">{b.complex.name}, {b.number}-uy</Link> {b.is_demo && <Badge tone="yellow">{t("common.demo")}</Badge>}</TD>
+                  <TD><Link href={`/buildings/${b.id}`} className="font-bold hover:underline">{b.complex.name}, {b.number}-uy</Link> {b.is_demo && <Badge tone="yellow">{t("common.demo")}</Badge>}</TD>
                   <TD className="text-xs"><span className="flex items-center gap-1"><ArrowUpDown className="size-3" />{b.floors} qavat · {b.entrances.length} pod’yezd · {b.has_lift ? "lift bor" : "liftsiz"}</span></TD>
                   <TD><b className="tabular-nums">{a.active}</b><span className="text-muted"> / {a.total}</span>
                     <div className="mt-1 h-1.5 w-28 rounded-full bg-surface-2"><div className="h-full rounded-full bg-ok" style={{ width: `${a.total ? (a.active / a.total) * 100 : 0}%` }} /></div></TD>

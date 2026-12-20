@@ -6,6 +6,7 @@ const messages: Record<string, { uz: string; ru: string }> = {
   receipt_missing: { uz: "Chek yuklanmagan", ru: "Чек не загружен" },
   reason_required: { uz: "Sababini yozing", ru: "Укажите причину" },
   not_found: { uz: "Topilmadi", ru: "Не найдено" },
+  invalid_location: { uz: "Xaritadagi joy noto‘g‘ri", ru: "Неверная точка на карте" },
   actor_required: { uz: "Tizimga kirgan foydalanuvchi kerak", ru: "Требуется авторизация" },
   qr_mismatch: { uz: "QR-kod bu xonadonga tegishli emas!", ru: "QR-код не принадлежит этой квартире!" },
   photo_required: { uz: "Xizmat rasmini oling", ru: "Сделайте фото" },
