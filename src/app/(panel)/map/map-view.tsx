@@ -292,6 +292,8 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
     const startB = initialBuildings.find((b) => b.id === initialBuilding && b.lat !== null);
     (async () => {
       const ml = await maplibre!;
+      // Worker faylini o'zimizdan beramiz (bundler import.meta.url yo'lini buzadi)
+      ml.setWorkerUrl(`${location.origin}/maplibre/maplibre-gl-worker.mjs?v=${ml.getVersion()}`);
       if (disposed || !box.current) return;
       map = new ml.Map({
         container: box.current,

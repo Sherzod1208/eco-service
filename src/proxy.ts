@@ -2,7 +2,7 @@ import { supabasePublicConfig } from "@/lib/supabase/public-config";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PREFIXES = ["/login", "/api/telegram", "/api/cron", "/api/miniapp", "/miniapp", "/_next", "/favicon", "/icons", "/manifest"];
+const PUBLIC_PREFIXES = ["/login", "/api/telegram", "/api/cron", "/api/miniapp", "/miniapp", "/_next", "/favicon", "/icons", "/manifest", "/maplibre"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
