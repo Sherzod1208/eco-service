@@ -315,7 +315,8 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
 
   return (
     <div className="relative -mx-4 -my-6 h-[calc(100dvh-4rem)] overflow-hidden bg-[#050b09] sm:-mx-8 sm:-my-8">
-      <div ref={box} className="absolute inset-0" />
+      {/* inline: maplibre CSS (layer'siz) Tailwind klassini bosib ketadi */}
+      <div ref={box} style={{ position: "absolute", inset: 0 }} />
 
       {/* uy yorliqlari */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
