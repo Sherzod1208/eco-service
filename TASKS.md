@@ -24,7 +24,7 @@ Belgilar: ✅ tayyor · 🟡 qisman · ⏳ navbatda · 🔑 egasining ruxsati yo
 
 ## Bosqich 5 — Telegram ✅
 - ✅ Bot: ro‘yxatdan o‘tish, to‘lov, chek, menyu, eslatmalar, til
-- ✅ Mini App (initData tekshiruvi bilan)
+- ✅ Mini App (initData tekshiruvi bilan): ro‘yxatdan o‘tish, manzil, tarif, to‘lov + chek yuklash, tarix, shikoyat
 - 🔑 Haqiqiy bot tokeni va HTTPS domen (deploydan keyin webhook ulanadi)
 
 ## Bosqich 6 — Moliya va KPI ✅

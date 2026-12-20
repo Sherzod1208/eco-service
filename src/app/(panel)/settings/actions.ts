@@ -45,6 +45,7 @@ export async function setupWebhook(): Promise<ActionState> {
   return run(async () => {
     const e = env();
     if (!e.TELEGRAM_BOT_TOKEN) throw new Error("TELEGRAM_BOT_TOKEN .env da yo‘q");
+    if (!/^[A-Za-z0-9_-]{16,256}$/.test(e.TELEGRAM_WEBHOOK_SECRET)) throw new Error("TELEGRAM_WEBHOOK_SECRET .env da yo‘q yoki noto‘g‘ri (16+ belgi: harf, raqam, _ -)");
     if (!e.APP_URL.startsWith("https://")) throw new Error("APP_URL https bo‘lishi kerak (masalan, Vercel domeni)");
     await tg("setWebhook", { url: `${e.APP_URL}/api/telegram/webhook`, secret_token: e.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ["message", "callback_query"], drop_pending_updates: false });
     await tg("setMyCommands", { commands: [{ command: "start", description: "Boshlash / Начать" }, { command: "menu", description: "Asosiy menyu / Меню" }] });
