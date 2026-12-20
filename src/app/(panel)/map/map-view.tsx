@@ -66,16 +66,37 @@ function createEngine(map: MlMap, initial: { buildings: MapBuilding[]; mode: Mod
     return st.buildings.filter((b) => b.lat !== null && b.lng !== null);
   }
 
+  // Bino konturi: OSM binolaridan topiladi va eslab qolinadi (har safar qayta qidirilmaydi)
+  const cache = new Map<string, { key: string; ring: number[][]; real: boolean }>();
   function footprint(b: MapBuilding): number[][] {
+    const key = `${b.lng},${b.lat}`;
+    const hit = cache.get(b.id);
+    if (hit && hit.key === key && hit.real) return hit.ring;
     const pt: [number, number] = [b.lng!, b.lat!];
-    if (map.getSource("openmaptiles")) {
-      for (const f of map.querySourceFeatures("openmaptiles", { sourceLayer: "building" })) {
+    let ring: number[][] | null = null;
+    if (map.getSource("openmaptiles") && map.getZoom() >= 14) {
+      // faqat shu nuqta atrofidagi kichik oynadan qidiramiz
+      const p = map.project(pt);
+      const feats = map.queryRenderedFeatures(
+        [[p.x - 4, p.y - 4], [p.x + 4, p.y + 4]],
+        { layers: ["eco-city-3d"] },
+      );
+      for (const f of feats) {
         const g = f.geometry;
         const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
-        for (const p of polys) if (inRing(pt, p[0] as number[][])) return p[0] as number[][];
+        for (const poly of polys) if (inRing(pt, poly[0] as number[][])) { ring = poly[0] as number[][]; break; }
+        if (ring) break;
       }
     }
-    return square(b.lng!, b.lat!);
+    const res = ring ?? square(b.lng!, b.lat!);
+    cache.set(b.id, { key, ring: res, real: !!ring });
+    return res;
+  }
+
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  function schedule() {
+    if (timer) return;
+    timer = setTimeout(() => { timer = null; refresh(); }, 400);
   }
 
   function refresh() {
@@ -156,8 +177,17 @@ function createEngine(map: MlMap, initial: { buildings: MapBuilding[]; mode: Mod
   }
 
   map.on("style.load", decorate);
-  map.on("sourcedata", (e) => {
-    if (e.sourceId === "openmaptiles" && e.isSourceLoaded) refresh();
+  // Kontur topilmagan bo'lsa, xarita tinchiganda ko'pi bilan 2 marta qayta urinamiz
+  let retries = 0;
+  map.on("idle", () => {
+    if (retries < 2 && located().some((b) => !cache.get(b.id)?.real)) {
+      retries++;
+      refresh();
+    }
+  });
+  map.on("moveend", () => {
+    retries = 0;
+    schedule();
   });
   map.on("move", placeLabels);
   map.on("click", (e: MapMouseEvent) => {
