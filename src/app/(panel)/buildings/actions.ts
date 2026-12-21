@@ -28,3 +28,15 @@ export async function assignEmployee(_: ActionState, fd: FormData): Promise<Acti
     return `${n} ta xonadon biriktirildi`;
   });
 }
+
+/** Mijoz o'zi kiritgan yangi uy (va uning majmuasi)ni tekshirildi deb belgilaydi. */
+export async function confirmBuilding(_: ActionState, fd: FormData): Promise<ActionState> {
+  await requireStaff(["super_admin", "commercial_manager", "operations_manager"]);
+  return run(async () => {
+    const sb = await createClient();
+    const id = str(fd, "building_id");
+    const b = check(await sb.from("buildings").update({ needs_review: false }).eq("id", id).select("complex_id").single()) as { complex_id: string };
+    check(await sb.from("residential_complexes").update({ needs_review: false }).eq("id", b.complex_id).select("id"));
+    return "Tasdiqlandi ✅";
+  });
+}

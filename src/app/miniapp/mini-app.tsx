@@ -240,6 +240,8 @@ function Welcome({ t, lang, setLang, bot, onDone, notify }: { t: Texts; lang: La
 // 2. Address
 type Complex = { id: string; name: string; address: string | null; district: string | null };
 type Building = { id: string; number: string; floors: number };
+const TASHKENT_DISTRICTS = ["Bektemir", "Chilonzor", "Mirobod", "Mirzo Ulug‘bek", "Olmazor", "Sergeli", "Shayxontohur", "Uchtepa", "Yakkasaroy", "Yangihayot", "Yashnobod", "Yunusobod"];
+
 function AddressPicker({ t, onDone, notify }: { t: Texts; onDone: (aptId: string) => Promise<void>; onLead?: () => void; notify: (s: string, tone?: "ok" | "err") => void }) {
   const [complexes, setComplexes] = useState<Complex[] | null>(null);
   const [q, setQ] = useState("");
@@ -257,7 +259,8 @@ function AddressPicker({ t, onDone, notify }: { t: Texts; onDone: (aptId: string
   const [mEntrance, setMEntrance] = useState("");
   const [loc, setLoc] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
-  const [leadSent, setLeadSent] = useState(false);
+  const [district, setDistrict] = useState<string | null>(null);
+  const [mComplex, setMComplex] = useState<string | null>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
   const manualRef = useRef<HTMLDivElement>(null);
 
@@ -285,7 +288,11 @@ function AddressPicker({ t, onDone, notify }: { t: Texts; onDone: (aptId: string
   const floorNum = Number(floor);
   const aptOk = /^\d{1,5}[a-zA-Z]?$/.test(number.trim());
   const validComplex = !showManual && building && entrance && floorNum >= 1 && floorNum <= building.floors && aptOk;
-  const validManual = showManual && (q.trim().length >= 3 || !!loc) && aptOk;
+  const houseOk = /^[0-9]{1,4}[a-zA-Z]?(\/[0-9]{1,3})?$/.test(mHouse.trim());
+  const mEntNum = Number(mEntrance);
+  const manualName = (mComplex ?? q).trim();
+  const validManual = showManual && !!district && manualName.length >= 2 && houseOk
+    && mEntNum >= 1 && mEntNum <= 30 && floorNum >= 1 && floorNum <= 60 && aptOk;
 
   const findMe = async () => {
     setLocating(true);
@@ -304,35 +311,17 @@ function AddressPicker({ t, onDone, notify }: { t: Texts; onDone: (aptId: string
     }
     if (validManual) {
       setBusy(true);
-      const parts = [
-        q.trim(),
-        mHouse.trim() && `${t.house}: ${mHouse.trim()}`,
-        mEntrance.trim() && `${t.entrance}: ${mEntrance.trim()}`,
-        floor.trim() && `${t.floor}: ${floor.trim()}`,
-        `${t.apartment}: ${number.trim()}`,
-      ].filter(Boolean).join(", ");
       try {
-        await api("profile", { method: "POST", json: { leadAddress: parts, lat: loc?.lat, lng: loc?.lng } });
-        setLeadSent(true);
+        const r = await api<{ apartment_id: string }>("apartment", { method: "POST", json: { manual: {
+          district, complex: manualName, house: mHouse.trim().toUpperCase(), entrance: mEntNum, floor: floorNum, number: number.trim(), lat: loc?.lat, lng: loc?.lng,
+        } } });
         tg()?.HapticFeedback?.notificationOccurred("success");
+        await onDone(r.apartment_id);
       } catch (e) { notify((e as Error).message, "err"); } finally { setBusy(false); }
       return;
     }
     if (!showManual && !complex) openManual();
   };
-
-  if (leadSent) {
-    return (
-      <Page>
-        <div className="mt-10 rounded-3xl border border-line bg-surface p-6 text-center">
-          <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-ok/15 text-ok"><Check className="size-7" /></div>
-          <h1 className="mt-4 text-xl font-extrabold">{t.leadDoneTitle}</h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted">{t.leadDoneText}</p>
-        </div>
-        <Btn variant="outline" className="mt-4 w-full" onClick={() => { setLeadSent(false); setQ(""); setNumber(""); setFloor(""); setMHouse(""); setMEntrance(""); setLoc(null); }}>{t.otherAddress}</Btn>
-      </Page>
-    );
-  }
 
   return (
     <Page>
@@ -378,9 +367,11 @@ function AddressPicker({ t, onDone, notify }: { t: Texts; onDone: (aptId: string
         <div ref={manualRef} className="mt-4 scroll-mt-4 rounded-3xl border border-line bg-surface p-4">
           <p className="text-sm font-extrabold">{t.notListed}</p>
           <p className="mt-1 text-xs leading-relaxed text-muted">{t.notListedSub}</p>
+          <FieldLabel className="mt-4">{t.district}</FieldLabel>
+          <Chips items={TASHKENT_DISTRICTS.map((d) => ({ key: d, label: d }))} value={district} onChange={setDistrict} wide />
           <FieldLabel className="mt-4">{t.addrLabel}</FieldLabel>
-          <textarea value={q} onChange={(e) => setQ(e.target.value)} rows={2} maxLength={300} placeholder={t.leadAsk}
-            className="w-full resize-none rounded-xl border-2 border-line bg-surface p-3 text-sm font-semibold outline-none focus:border-ok" />
+          <input value={mComplex ?? q} onChange={(e) => setMComplex(e.target.value)} maxLength={120} placeholder={t.addrPlaceholder}
+            className="h-12 w-full rounded-xl border-2 border-line bg-surface px-3 text-sm font-semibold outline-none focus:border-ok" />
           <div className="mt-3 grid grid-cols-2 gap-3">
             <div><FieldLabel>{t.house}</FieldLabel><NumInput value={mHouse} onChange={setMHouse} alnum /></div>
             <div><FieldLabel>{t.entrance}</FieldLabel><NumInput value={mEntrance} onChange={setMEntrance} /></div>
@@ -391,7 +382,7 @@ function AddressPicker({ t, onDone, notify }: { t: Texts; onDone: (aptId: string
       )}
       <div className="sticky bottom-0 -mx-4 mt-4 border-t border-line bg-bg/95 px-4 pb-5 pt-3 backdrop-blur">
         <Btn className="w-full" disabled={busy || (showManual ? !validManual : !!complex && !validComplex)} onClick={submit}>
-          {busy ? <Loader2 className="animate-spin" /> : showManual ? <>{t.sendRequest} <ChevronRight /></> : <>{t.next} <ChevronRight /></>}
+          {busy ? <Loader2 className="animate-spin" /> : <>{t.next} <ChevronRight /></>}
         </Btn>
       </div>
     </Page>
@@ -841,10 +832,10 @@ function Option({ selected, onClick, icon, title, sub }: { selected: boolean; on
 function FieldLabel({ className, children }: { className?: string; children: React.ReactNode }) {
   return <p className={cn("mb-2 text-sm font-extrabold", className)}>{children}</p>;
 }
-function Chips({ items, value, onChange }: { items: { key: string; label: string }[]; value: string | null; onChange: (k: string) => void }) {
+function Chips({ items, value, onChange, wide }: { items: { key: string; label: string }[]; value: string | null; onChange: (k: string) => void; wide?: boolean }) {
   return (
-    <div className="grid grid-cols-5 gap-2">
-      {items.map((i) => <button key={i.key} onClick={() => onChange(i.key)} className={cn("h-11 rounded-xl border-2 text-sm font-extrabold transition", value === i.key ? "border-brand-800 bg-brand-800 text-lime" : "border-line bg-surface")}>{i.label}</button>)}
+    <div className={cn("grid gap-2", wide ? "grid-cols-3" : "grid-cols-5")}>
+      {items.map((i) => <button key={i.key} onClick={() => onChange(i.key)} className={cn("h-11 rounded-xl border-2 font-extrabold transition", wide ? "px-1 text-[13px] leading-tight" : "text-sm", value === i.key ? "border-brand-800 bg-brand-800 text-lime" : "border-line bg-surface")}>{i.label}</button>)}
     </div>
   );
 }

@@ -14,13 +14,15 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const { t, lang } = await getT();
   const supabase = await createClient();
 
-  const [{ count: pendingPayments }, { count: openComplaints }] = await Promise.all([
+  const [{ count: pendingPayments }, { count: openComplaints }, { count: newAddresses }] = await Promise.all([
     supabase.from("payment_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
     supabase.from("complaints").select("id", { count: "exact", head: true }).eq("status", "open"),
+    supabase.from("buildings").select("id", { count: "exact", head: true }).eq("needs_review", true),
   ]);
   const badges: Record<string, number | undefined> = {
     "/payments": pendingPayments ?? undefined,
     "/complaints": openComplaints ?? undefined,
+    "/buildings": newAddresses || undefined,
   };
   const groups = navFor(profile.role).map((g) => ({
     label: t(g.key),

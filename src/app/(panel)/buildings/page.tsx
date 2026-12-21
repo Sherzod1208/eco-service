@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, QrCode, UserCog, ArrowUpDown } from "lucide-react";
+import { Plus, QrCode, UserCog, ArrowUpDown, CheckCircle2, AlertTriangle } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
@@ -11,25 +11,28 @@ import { Dialog } from "@/components/ui/dialog";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
-import { createBuilding, assignEmployee } from "./actions";
+import { createBuilding, assignEmployee, confirmBuilding } from "./actions";
 
 export const metadata = { title: "Binolar" };
 
-export default async function BuildingsPage({ searchParams }: { searchParams: Promise<{ complex?: string }> }) {
+export default async function BuildingsPage({ searchParams }: { searchParams: Promise<{ complex?: string; review?: string }> }) {
   const me = await requireStaff(["super_admin", "commercial_manager", "operations_manager"]);
   const { t, lang } = await getT();
   const sp = await searchParams;
   const sb = await createClient();
-  let bq = sb.from("buildings").select("id, number, floors, has_lift, is_demo, complex:residential_complexes(id, name), entrances(id, number)").order("number");
+  let bq = sb.from("buildings").select("id, number, floors, has_lift, is_demo, needs_review, lat, lng, complex:residential_complexes(id, name, needs_review, mahalla:mahallas(district:districts(name))), entrances(id, number)").order("number");
   if (sp.complex) bq = bq.eq("complex_id", sp.complex);
+  if (sp.review) bq = bq.eq("needs_review", true);
   const [{ data: buildings }, { data: complexes }, { data: apts }, { data: emps }] = await Promise.all([
     bq,
     sb.from("residential_complexes").select("id, name").order("name"),
     sb.from("apartment_overview").select("building_id, entrance_id, subscription_status, worker_name, manager_name"),
     sb.from("employees").select("id, full_name, position, is_reserve").eq("is_active", true).in("position", ["worker", "operations_manager"]).order("full_name"),
   ]);
-  type B = { id: string; number: string; floors: number; has_lift: boolean; is_demo: boolean; complex: { id: string; name: string }; entrances: { id: string; number: number }[] };
-  const list = (buildings ?? []) as unknown as B[];
+  type B = { id: string; number: string; floors: number; has_lift: boolean; is_demo: boolean; needs_review: boolean; lat: number | null; lng: number | null;
+    complex: { id: string; name: string; needs_review: boolean; mahalla: { district: { name: string } | null } | null }; entrances: { id: string; number: number }[] };
+  const list = ((buildings ?? []) as unknown as B[]).sort((x, y) => Number(y.needs_review) - Number(x.needs_review));
+  const reviewCount = list.filter((b) => b.needs_review).length;
   const agg = (bid: string) => {
     const xs = (apts ?? []).filter((a) => a.building_id === bid);
     const workers = [...new Set(xs.map((x) => x.worker_name).filter(Boolean))];
@@ -58,6 +61,16 @@ export default async function BuildingsPage({ searchParams }: { searchParams: Pr
             </ActionForm>
           </Dialog>
         </>} />
+      {(reviewCount > 0 || sp.review) && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-warn/30 bg-warn/10 p-4 text-sm">
+          <AlertTriangle className="size-5 text-warn" />
+          <div className="flex-1">
+            <b>{lang === "ru" ? `Новые адреса от клиентов: ${reviewCount}` : `Mijozlar o‘zi qo‘shgan yangi manzillar: ${reviewCount} ta`}</b>
+            <p className="text-muted">{lang === "ru" ? "Клиент уже подключён. Проверьте адрес и нажмите «Подтвердить»." : "Mijoz allaqachon ulangan. Manzilni tekshirib, “Tasdiqlash” ni bosing — boshqa hech narsa kiritish shart emas."}</p>
+          </div>
+          <Button asChild size="sm" variant="outline"><Link href={sp.review ? "/buildings" : "/buildings?review=1"}>{sp.review ? t("common.all") : (lang === "ru" ? "Показать только их" : "Faqat shularni ko‘rsatish")}</Link></Button>
+        </div>
+      )}
       <Card className="overflow-hidden">
         <Table>
           <THead><tr><TH>Bino</TH><TH>Tuzilishi</TH><TH>Abonement</TH><TH>Xodim / menejer</TH><TH className="text-right">{t("common.actions")}</TH></tr></THead>
@@ -67,13 +80,19 @@ export default async function BuildingsPage({ searchParams }: { searchParams: Pr
               const a = agg(b.id);
               return (
                 <TR key={b.id}>
-                  <TD><Link href={`/buildings/${b.id}`} className="font-bold hover:underline">{b.complex.name}, {b.number}-uy</Link> {b.is_demo && <Badge tone="yellow">{t("common.demo")}</Badge>}</TD>
+                  <TD><Link href={`/buildings/${b.id}`} className="font-bold hover:underline">{b.complex.name}, {b.number}-uy</Link> {b.is_demo && <Badge tone="yellow">{t("common.demo")}</Badge>}
+                    {b.needs_review && <Badge tone="yellow" dot>{lang === "ru" ? "Проверить" : "Tekshirish kerak"}</Badge>}
+                    {b.complex.mahalla?.district?.name && <p className="text-xs text-muted">{b.complex.mahalla.district.name}{b.lat && b.lng ? <> · <a href={`https://yandex.uz/maps/?pt=${b.lng},${b.lat}&z=17&l=map`} target="_blank" rel="noreferrer" className="text-info hover:underline">📍 {lang === "ru" ? "на карте" : "xaritada"}</a></> : null}</p>}</TD>
                   <TD className="text-xs"><span className="flex items-center gap-1"><ArrowUpDown className="size-3" />{b.floors} qavat · {b.entrances.length} pod’yezd · {b.has_lift ? "lift bor" : "liftsiz"}</span></TD>
                   <TD><b className="tabular-nums">{a.active}</b><span className="text-muted"> / {a.total}</span>
                     <div className="mt-1 h-1.5 w-28 rounded-full bg-surface-2"><div className="h-full rounded-full bg-ok" style={{ width: `${a.total ? (a.active / a.total) * 100 : 0}%` }} /></div></TD>
                   <TD className="text-xs">{a.workers.join(", ") || <Badge tone="red">biriktirilmagan</Badge>}<p className="text-muted">{a.managers.join(", ")}</p></TD>
                   <TD>
                     <div className="flex justify-end gap-1">
+                      {b.needs_review && (
+                        <ActionForm action={confirmBuilding}><input type="hidden" name="building_id" value={b.id} />
+                          <SubmitButton size="sm"><CheckCircle2 /> {lang === "ru" ? "Подтвердить" : "Tasdiqlash"}</SubmitButton></ActionForm>
+                      )}
                       <Button asChild size="sm" variant="outline"><Link href={`/buildings/${b.id}/qr`}><QrCode /> QR</Link></Button>
                       {canAssign && (
                         <Dialog title={`${b.complex.name}, ${b.number}-uy`} description="Xodim yoki operatsion menejerni biriktirish" trigger={<Button size="sm" variant="outline"><UserCog /> Biriktirish</Button>}>
