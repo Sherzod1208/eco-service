@@ -79,12 +79,13 @@ class Ctx {
 
   menuKeyboard(): ReplyMarkup {
     const b = this.b;
-    const rows: { text: string; web_app?: { url: string } }[][] = [
-      [{ text: b.sub }, { text: b.pay }], [{ text: b.today }, { text: b.address }],
-      [{ text: b.services }, { text: b.payments }], [{ text: b.complaint }, { text: b.help }], [{ text: b.settings }],
+    // Ixcham menyu: asosiy 4 ta amal + "Yana". Qolganlari "Yana" ichida va Mini App'da.
+    const rows: { text: string; web_app?: { url: string }; style?: "primary" | "success" | "danger" }[][] = [
+      [{ text: b.payShort, style: "success" }, { text: b.subShort }],
+      [{ text: b.todayShort }, { text: b.more }],
     ];
-    if (this.deps.appUrl.startsWith("https://")) rows.unshift([{ text: b.app, web_app: { url: `${this.deps.appUrl}/miniapp` } }]);
-    return { keyboard: rows, resize_keyboard: true, is_persistent: true };
+    if (this.deps.appUrl.startsWith("https://")) rows.unshift([{ text: b.app, web_app: { url: `${this.deps.appUrl}/miniapp` }, style: "primary" }]);
+    return { keyboard: rows, resize_keyboard: true, is_persistent: true, input_field_placeholder: this.lang === "ru" ? "Выберите действие" : "Amalni tanlang" };
   }
   async menu(text?: string) {
     await this.save("menu", {}, true);
@@ -186,8 +187,15 @@ async function onMessage(ctx: Ctx, m: TgMessage) {
   }
 
   switch (text) {
-    case b.sub: return showSubscription(ctx);
-    case b.pay: return startPayment(ctx);
+    case b.sub: case b.subShort: return showSubscription(ctx);
+    case b.pay: case b.payShort: return startPayment(ctx);
+    case b.todayShort: return showToday(ctx);
+    case b.more: return ctx.reply(b.moreTitle, { inline_keyboard: [
+      [{ text: b.address, callback_data: "m:address" }],
+      [{ text: b.services, callback_data: "m:services" }, { text: b.payments, callback_data: "m:payments" }],
+      [{ text: b.complaint, callback_data: "m:complaint" }, { text: b.help, callback_data: "m:help" }],
+      [{ text: b.lang, callback_data: "m:lang" }],
+    ] });
     case b.address: return showAddress(ctx);
     case b.today: return showToday(ctx);
     case b.services: return showServices(ctx);
@@ -215,6 +223,13 @@ async function onCallback(ctx: Ctx, data: string) {
   if (!ctx.customer) { await ctx.save("phone"); return ctx.reply(ctx.t.askPhone, contactKeyboard(ctx)); }
   const sb = ctx.deps.sb;
   switch (kind) {
+    case "m": // "Yana" menyusidagi bo'limlar
+      if (a === "address") return showAddress(ctx);
+      if (a === "services") return showServices(ctx);
+      if (a === "payments") return showPayments(ctx);
+      if (a === "help") return showHelp(ctx);
+      if (a === "complaint") { await ctx.save("complaint"); return ctx.reply(ctx.t.complaintAsk, { keyboard: [[{ text: ctx.b.cancel, style: "danger" }]], resize_keyboard: true }); }
+      return ctx.reply("🌐", { inline_keyboard: [[{ text: "🇺🇿 O‘zbekcha", callback_data: "setlang:uz" }, { text: "🇷🇺 Русский", callback_data: "setlang:ru" }]] });
     case "setlang":
       ctx.lang = a === "ru" ? "ru" : "uz";
       await sb.from("customers").update({ language: ctx.lang }).eq("id", ctx.customer.id);

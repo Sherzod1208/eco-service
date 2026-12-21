@@ -1,10 +1,12 @@
 import "server-only";
 import { env } from "@/lib/env";
 
-export type InlineButton = { text: string; callback_data?: string; url?: string; web_app?: { url: string }; copy_text?: { text: string } };
+/** Bot API 9.4+: tugma rangi. Eski Telegram ilovalari buni e'tiborsiz qoldiradi. */
+export type ButtonStyle = "primary" | "success" | "danger";
+export type InlineButton = { text: string; callback_data?: string; url?: string; web_app?: { url: string }; copy_text?: { text: string }; style?: ButtonStyle };
 export type ReplyMarkup =
   | { inline_keyboard: InlineButton[][] }
-  | { keyboard: { text: string; request_contact?: boolean; web_app?: { url: string } }[][]; resize_keyboard?: boolean; one_time_keyboard?: boolean; is_persistent?: boolean }
+  | { keyboard: { text: string; request_contact?: boolean; web_app?: { url: string }; style?: ButtonStyle }[][]; resize_keyboard?: boolean; one_time_keyboard?: boolean; is_persistent?: boolean; input_field_placeholder?: string }
   | { remove_keyboard: true };
 
 export class TelegramNotConfigured extends Error {

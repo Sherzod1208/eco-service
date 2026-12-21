@@ -5,11 +5,15 @@ export const BTN = {
     sub: "📋 Mening abonementim", pay: "💳 To‘lov qilish", address: "🏠 Mening manzilim", today: "🗓 Bugungi xizmat",
     services: "📜 Xizmatlar tarixi", payments: "🧾 To‘lovlar tarixi", complaint: "✍️ Shikoyat yuborish", help: "❓ Yordam",
     settings: "⚙️ Sozlamalar", contact: "📱 Telefon raqamni yuborish", cancel: "✖️ Bekor qilish", app: "📲 Ilovani ochish",
+    payShort: "💳 To‘lov", subShort: "📋 Abonement", todayShort: "🗓 Bugun", more: "☰ Yana",
+    moreTitle: "<b>Qo‘shimcha</b>\nKerakli bo‘limni tanlang:", lang: "🌐 Til",
   },
   ru: {
     sub: "📋 Мой абонемент", pay: "💳 Оплатить", address: "🏠 Мой адрес", today: "🗓 Сегодняшняя услуга",
     services: "📜 История услуг", payments: "🧾 История платежей", complaint: "✍️ Отправить жалобу", help: "❓ Помощь",
     settings: "⚙️ Настройки", contact: "📱 Отправить номер телефона", cancel: "✖️ Отмена", app: "📲 Открыть приложение",
+    payShort: "💳 Оплата", subShort: "📋 Абонемент", todayShort: "🗓 Сегодня", more: "☰ Ещё",
+    moreTitle: "<b>Дополнительно</b>\nВыберите раздел:", lang: "🌐 Язык",
   },
 } as const;
 
