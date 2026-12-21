@@ -37,7 +37,33 @@ type TgWebApp = {
   BackButton?: { show: () => void; hide: () => void; onClick: (f: () => void) => void; offClick: (f: () => void) => void };
   HapticFeedback?: { notificationOccurred: (t: "success" | "error" | "warning") => void; selectionChanged: () => void };
   setHeaderColor?: (c: string) => void; setBackgroundColor?: (c: string) => void;
+  LocationManager?: {
+    isInited: boolean; isLocationAvailable: boolean;
+    init: (cb?: () => void) => void;
+    getLocation: (cb: (d: { latitude: number; longitude: number } | null) => void) => void;
+  };
 };
+
+/** Telegram LocationManager (Bot API 8.0+) yoki brauzer geolokatsiyasi. */
+function getLocation(): Promise<{ lat: number; lng: number }> {
+  return new Promise((resolve, reject) => {
+    const lm = tg()?.LocationManager;
+    const viaBrowser = () => {
+      if (!navigator.geolocation) return reject(new Error("no_geo"));
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+        () => reject(new Error("denied")),
+        { enableHighAccuracy: true, timeout: 15000 },
+      );
+    };
+    if (!lm) return viaBrowser();
+    const ask = () => {
+      if (!lm.isLocationAvailable) return viaBrowser();
+      lm.getLocation((d) => (d ? resolve({ lat: d.latitude, lng: d.longitude }) : reject(new Error("denied"))));
+    };
+    if (lm.isInited) ask(); else lm.init(ask);
+  });
+}
 const tg = (): TgWebApp | undefined => (typeof window === "undefined" ? undefined : (window as unknown as { Telegram?: { WebApp?: TgWebApp } }).Telegram?.WebApp);
 
 async function api<R = unknown>(path: string, init?: RequestInit & { json?: unknown }): Promise<R> {
@@ -214,7 +240,7 @@ function Welcome({ t, lang, setLang, bot, onDone, notify }: { t: Texts; lang: La
 // 2. Address
 type Complex = { id: string; name: string; address: string | null; district: string | null };
 type Building = { id: string; number: string; floors: number };
-function AddressPicker({ t, onDone, onLead, notify }: { t: Texts; onDone: (aptId: string) => Promise<void>; onLead: () => void; notify: (s: string, tone?: "ok" | "err") => void }) {
+function AddressPicker({ t, onDone, notify }: { t: Texts; onDone: (aptId: string) => Promise<void>; onLead?: () => void; notify: (s: string, tone?: "ok" | "err") => void }) {
   const [complexes, setComplexes] = useState<Complex[] | null>(null);
   const [q, setQ] = useState("");
   const [complex, setComplex] = useState<string | null>(null);
@@ -225,10 +251,19 @@ function AddressPicker({ t, onDone, onLead, notify }: { t: Texts; onDone: (aptId
   const [floor, setFloor] = useState("");
   const [number, setNumber] = useState("");
   const [busy, setBusy] = useState(false);
+  // Ro'yxatda yo'q manzil (ariza)
+  const [manual, setManual] = useState(false);
+  const [mHouse, setMHouse] = useState("");
+  const [mEntrance, setMEntrance] = useState("");
+  const [loc, setLoc] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [leadSent, setLeadSent] = useState(false);
   const detailsRef = useRef<HTMLDivElement>(null);
+  const manualRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { api<{ complexes: Complex[] }>("geo").then((r) => setComplexes(r.complexes)).catch(() => setComplexes([])); }, []);
   const pickComplex = (id: string) => {
+    setManual(false);
     setComplex(id); setBuilding(null); setEntrance(null); setBuildings([]);
     api<{ buildings: Building[] }>(`geo?complex=${id}`).then((r) => {
       setBuildings(r.buildings);
@@ -239,19 +274,65 @@ function AddressPicker({ t, onDone, onLead, notify }: { t: Texts; onDone: (aptId
     setBuilding(b); setEntrance(null); setEntrances([]);
     if (b) api<{ entrances: number[] }>(`geo?building=${b.id}`).then((r) => setEntrances(r.entrances)).catch(() => undefined);
   };
+  const openManual = () => {
+    setManual(true); setComplex(null); setBuilding(null);
+    setTimeout(() => manualRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
 
   const list = useMemo(() => (complexes ?? []).filter((c) => !q || `${c.name} ${c.address ?? ""} ${c.district ?? ""}`.toLowerCase().includes(q.toLowerCase())), [complexes, q]);
+  const noMatch = !!complexes && list.length === 0;
+  const showManual = manual || noMatch;
   const floorNum = Number(floor);
-  const valid = building && entrance && floorNum >= 1 && floorNum <= building.floors && /^\d{1,5}[a-zA-Z]?$/.test(number.trim());
+  const aptOk = /^\d{1,5}[a-zA-Z]?$/.test(number.trim());
+  const validComplex = !showManual && building && entrance && floorNum >= 1 && floorNum <= building.floors && aptOk;
+  const validManual = showManual && (q.trim().length >= 3 || !!loc) && aptOk;
+
+  const findMe = async () => {
+    setLocating(true);
+    try { const p = await getLocation(); setLoc(p); notify(t.locationOk); tg()?.HapticFeedback?.notificationOccurred("success"); }
+    catch { notify(t.locationFail, "err"); } finally { setLocating(false); }
+  };
 
   const submit = async () => {
-    if (!valid) return;
-    setBusy(true);
-    try {
-      const r = await api<{ apartment_id: string }>("apartment", { method: "POST", json: { building: building!.id, entrance, floor: floorNum, number: number.trim() } });
-      await onDone(r.apartment_id);
-    } catch (e) { notify((e as Error).message, "err"); } finally { setBusy(false); }
+    if (validComplex) {
+      setBusy(true);
+      try {
+        const r = await api<{ apartment_id: string }>("apartment", { method: "POST", json: { building: building!.id, entrance, floor: floorNum, number: number.trim() } });
+        await onDone(r.apartment_id);
+      } catch (e) { notify((e as Error).message, "err"); } finally { setBusy(false); }
+      return;
+    }
+    if (validManual) {
+      setBusy(true);
+      const parts = [
+        q.trim(),
+        mHouse.trim() && `${t.house}: ${mHouse.trim()}`,
+        mEntrance.trim() && `${t.entrance}: ${mEntrance.trim()}`,
+        floor.trim() && `${t.floor}: ${floor.trim()}`,
+        `${t.apartment}: ${number.trim()}`,
+      ].filter(Boolean).join(", ");
+      try {
+        await api("profile", { method: "POST", json: { leadAddress: parts, lat: loc?.lat, lng: loc?.lng } });
+        setLeadSent(true);
+        tg()?.HapticFeedback?.notificationOccurred("success");
+      } catch (e) { notify((e as Error).message, "err"); } finally { setBusy(false); }
+      return;
+    }
+    if (!showManual && !complex) openManual();
   };
+
+  if (leadSent) {
+    return (
+      <Page>
+        <div className="mt-10 rounded-3xl border border-line bg-surface p-6 text-center">
+          <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-ok/15 text-ok"><Check className="size-7" /></div>
+          <h1 className="mt-4 text-xl font-extrabold">{t.leadDoneTitle}</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted">{t.leadDoneText}</p>
+        </div>
+        <Btn variant="outline" className="mt-4 w-full" onClick={() => { setLeadSent(false); setQ(""); setNumber(""); setFloor(""); setMHouse(""); setMEntrance(""); setLoc(null); }}>{t.otherAddress}</Btn>
+      </Page>
+    );
+  }
 
   return (
     <Page>
@@ -260,17 +341,23 @@ function AddressPicker({ t, onDone, onLead, notify }: { t: Texts; onDone: (aptId
       <p className="mb-4 mt-1 text-sm text-muted">{t.chooseComplex}</p>
       <label className="mb-3 flex h-12 items-center gap-2 rounded-2xl border border-line bg-surface px-4 text-sm focus-within:border-ok">
         <Search className="size-4 text-muted" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} className="flex-1 bg-transparent outline-none placeholder:text-muted" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search2} className="flex-1 bg-transparent outline-none placeholder:text-muted" />
       </label>
+      <button onClick={findMe} disabled={locating} className={cn("mb-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 text-sm font-extrabold transition", loc ? "border-ok bg-ok/10 text-ok" : "border-dashed border-line text-ink")}>
+        {locating ? <><Loader2 className="size-4 animate-spin" /> {t.locating}</> : loc ? <><Check className="size-4" /> {t.locationOk}</> : t.myLocation}
+      </button>
       {!complexes ? <Skeleton rows={3} /> : (
         <div className="space-y-2.5">
           {list.map((c) => (
             <Option key={c.id} selected={complex === c.id} onClick={() => pickComplex(c.id)} icon={<Building2 className="size-5 text-ok" />}
               title={c.name} sub={[c.district, c.address].filter(Boolean).join(" · ")} />
           ))}
+          {!showManual && (
+            <Option selected={false} onClick={openManual} icon={<MapPin className="size-5 text-info" />} title={t.notListed} sub="" />
+          )}
         </div>
       )}
-      {complex && (
+      {complex && !showManual && (
         <div ref={detailsRef} className="mt-4 scroll-mt-4 rounded-3xl border border-line bg-surface p-4">
           <FieldLabel>{t.building}</FieldLabel>
           <Chips items={buildings.map((b) => ({ key: b.id, label: b.number }))} value={building?.id ?? null} onChange={(id) => pickBuilding(buildings.find((b) => b.id === id) ?? null)} />
@@ -287,9 +374,25 @@ function AddressPicker({ t, onDone, onLead, notify }: { t: Texts; onDone: (aptId
           )}
         </div>
       )}
+      {showManual && complexes && (
+        <div ref={manualRef} className="mt-4 scroll-mt-4 rounded-3xl border border-line bg-surface p-4">
+          <p className="text-sm font-extrabold">{t.notListed}</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted">{t.notListedSub}</p>
+          <FieldLabel className="mt-4">{t.addrLabel}</FieldLabel>
+          <textarea value={q} onChange={(e) => setQ(e.target.value)} rows={2} maxLength={300} placeholder={t.leadAsk}
+            className="w-full resize-none rounded-xl border-2 border-line bg-surface p-3 text-sm font-semibold outline-none focus:border-ok" />
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <div><FieldLabel>{t.house}</FieldLabel><NumInput value={mHouse} onChange={setMHouse} alnum /></div>
+            <div><FieldLabel>{t.entrance}</FieldLabel><NumInput value={mEntrance} onChange={setMEntrance} /></div>
+            <div><FieldLabel>{t.floor}</FieldLabel><NumInput value={floor} onChange={setFloor} /></div>
+            <div><FieldLabel>{t.apartment}</FieldLabel><NumInput value={number} onChange={setNumber} alnum /></div>
+          </div>
+        </div>
+      )}
       <div className="sticky bottom-0 -mx-4 mt-4 border-t border-line bg-bg/95 px-4 pb-5 pt-3 backdrop-blur">
-        <Btn className="w-full" disabled={!valid || busy} onClick={submit}>{busy ? <Loader2 className="animate-spin" /> : <>{t.next} <ChevronRight /></>}</Btn>
-        <p className="mt-3 text-center text-xs text-muted">{t.noComplex} <button className="font-bold text-info" onClick={onLead}>{t.leaveRequest}</button></p>
+        <Btn className="w-full" disabled={busy || (showManual ? !validManual : !!complex && !validComplex)} onClick={submit}>
+          {busy ? <Loader2 className="animate-spin" /> : showManual ? <>{t.sendRequest} <ChevronRight /></> : <>{t.next} <ChevronRight /></>}
+        </Btn>
       </div>
     </Page>
   );
