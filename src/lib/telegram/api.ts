@@ -34,6 +34,21 @@ export function sendMessage(chatId: number | string, text: string, markup?: Repl
   return tg("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", reply_markup: markup, link_preview_options: { is_disabled: true } });
 }
 
+/** Rasm yuborish (multipart). Rasm baytlari to'g'ridan-to'g'ri yuboriladi, ochiq URL kerak emas. */
+export async function sendPhoto(chatId: number | string, png: Buffer, caption: string, markup?: ReplyMarkup) {
+  const token = env().TELEGRAM_BOT_TOKEN;
+  if (!token) throw new TelegramNotConfigured();
+  const fd = new FormData();
+  fd.set("chat_id", String(chatId));
+  fd.set("caption", caption);
+  fd.set("parse_mode", "HTML");
+  if (markup) fd.set("reply_markup", JSON.stringify(markup));
+  fd.set("photo", new Blob([new Uint8Array(png)], { type: "image/png" }), "eco-status.png");
+  const res = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, { method: "POST", body: fd });
+  const json = (await res.json()) as { ok: boolean; description?: string };
+  if (!json.ok) throw new Error(`telegram sendPhoto: ${json.description}`);
+}
+
 export async function downloadFile(fileId: string): Promise<{ bytes: Buffer; path: string }> {
   const f = await tg<{ file_path: string; file_size?: number }>("getFile", { file_id: fileId });
   const res = await fetch(`https://api.telegram.org/file/bot${env().TELEGRAM_BOT_TOKEN}/${f.file_path}`);

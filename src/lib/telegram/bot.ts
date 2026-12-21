@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BTN, TX, type L } from "./bot-texts";
 import { escapeHtml, type InlineButton, type ReplyMarkup } from "./api";
+import type { StatusCard } from "./card";
 import { addDays, daysBetween, formatDate, formatMoney, normalizePhone, shiftDate, tashkentToday } from "@/lib/format";
 import { errorMessage } from "@/lib/errors";
 
@@ -18,6 +19,8 @@ export type TgUpdate = { update_id: number; message?: TgMessage; callback_query?
 export type BotDeps = {
   sb: SupabaseClient; // service-role client (server only)
   send: (chatId: number, text: string, markup?: ReplyMarkup) => Promise<unknown>;
+  /** Rasm-karta yuborish (ixtiyoriy; bo'lmasa oddiy matn ketadi). */
+  sendCard?: (chatId: number, card: StatusCard, caption: string, markup?: ReplyMarkup) => Promise<unknown>;
   answer: (callbackId: string, text?: string) => Promise<unknown>;
   download: (fileId: string) => Promise<{ bytes: Buffer; path: string }>;
   appUrl: string;
@@ -89,7 +92,49 @@ class Ctx {
   }
   async menu(text?: string) {
     await this.save("menu", {}, true);
+    if (this.customer && this.deps.sendCard) {
+      try {
+        const card = await this.statusCard();
+        if (card) {
+          const caption = [text, card.caption].filter(Boolean).join("\n\n");
+          return await this.deps.sendCard(this.chatId, card.card, caption, this.menuKeyboard());
+        }
+      } catch (e) {
+        console.error("[bot] status card", (e as Error).message);
+      }
+    }
     return this.reply(text ?? this.t.menu, this.menuKeyboard());
+  }
+  /** Birinchi manzil bo'yicha holat kartasi uchun ma'lumot. */
+  async statusCard(): Promise<{ card: StatusCard; caption: string } | null> {
+    const apts = await this.apartments();
+    const a = apts[0];
+    if (!a) return null;
+    const sb = this.deps.sb;
+    const [{ data: sub }, { data: task }] = await Promise.all([
+      sb.from("subscriptions").select("status, start_date, end_date").eq("apartment_id", a.id).neq("status", "cancelled").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+      sb.from("daily_tasks").select("status").eq("apartment_id", a.id).eq("task_date", shiftDate()).maybeSingle(),
+    ]);
+    const c = this.t.card;
+    const today = tashkentToday();
+    const status = (sub?.status as string | undefined) ?? "none";
+    const left = sub?.end_date ? Math.max(0, daysBetween(today, sub.end_date) + 1) : null;
+    const total = sub?.start_date && sub?.end_date ? daysBetween(sub.start_date, sub.end_date) + 1 : null;
+    const active = status === "active" && left !== null;
+    const card: StatusCard = {
+      pill: c.pill[status] ?? c.pill.none,
+      tone: status === "active" ? "ok" : status === "pending_payment" ? "warn" : status === "expired" ? "bad" : "none",
+      big: active ? c.days(left!) : c.bigWord[status] ?? c.bigWord.none,
+      bigLabel: active ? c.daysLabel : status === "pending_payment" ? c.pendingLabel : status === "expired" ? c.expiredLabel : c.noneLabel,
+      progress: active && total ? 1 - left! / total : null,
+      address: c.house(a.building.complex.name, a.building.number),
+      apartment: c.aptShort(a.number),
+      todayLabel: c.today,
+      today: c.task[(task?.status as string | undefined) ?? "none"] ?? c.task.none,
+      todayDone: task?.status === "done",
+    };
+    const first = escapeHtml((this.customer?.full_name ?? "").split(" ")[0] || "");
+    return { card, caption: [c.hello(first), c.note[status] ?? c.note.none].join("\n") };
   }
   async apartments() {
     if (!this.customer) return [];
