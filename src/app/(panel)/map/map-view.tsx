@@ -28,7 +28,11 @@ export type MapBuilding = {
 
 // Xarita: OpenStreetMap ma'lumotlari, OpenFreeMap orqali (kalit kerak emas)
 const STYLES = { tun: "https://tiles.openfreemap.org/styles/dark", kun: "https://tiles.openfreemap.org/styles/liberty" } as const;
-type Mode = keyof typeof STYLES;
+type Mode = "tun" | "sputnik" | "kun";
+const styleFor = (m: Mode) => STYLES[m === "kun" ? "kun" : "tun"];
+// Sputnik surati: Esri World Imagery (kalitsiz, manba ko'rsatiladi)
+const SAT_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+const SAT_ATTR = "Sputnik: Esri, Maxar, Earthstar Geographics";
 const TASHKENT: [number, number] = [69.2797, 41.3111];
 // Kutubxonani sahifa ochilishi bilan yuklay boshlaymiz (komponent kutmasdan)
 const maplibre = typeof window !== "undefined" ? import("maplibre-gl") : null;
@@ -42,6 +46,26 @@ const BAND = [
 ];
 const pctOf = (b: MapBuilding) => (b.flats ? Math.round((b.active / b.flats) * 100) : 0);
 const colorFor = (p: number) => BAND.find((x) => p >= x.min)!.color;
+
+// Derazali devor teksturasi: yoniq derazalar soni obuna foiziga qarab (0..4 → 0%..100%)
+const WALL = [24, 34, 31];
+const WIN_OFF = [12, 18, 17];
+function hex(c: string) { return [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); }
+function windowsImage(level: number, tint: string | null) {
+  const W = 64, H = 64, data = new Uint8Array(W * H * 4);
+  const lit = tint ? hex(tint).map((v, i) => Math.round(v * 0.45 + [255, 214, 130][i] * 0.55)) : null;
+  for (let i = 0; i < W * H; i++) data.set([...WALL, 255], i * 4);
+  let n = 0;
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    // har xil derazalar yonadi (tasodifiy emas, doim bir xil tartib)
+    const on = !!lit && ((n * 37 + r * 11) % 16) < level * 4;
+    n++;
+    const col = on ? lit! : WIN_OFF;
+    for (let y = r * 8 + 2; y < r * 8 + 7; y++) for (let x = c * 8 + 2; x < c * 8 + 6; x++) data.set([...col, 255], (y * W + x) * 4);
+  }
+  return { width: W, height: H, data };
+}
+const patternFor = (b: MapBuilding) => (b.active > 0 ? `win-${BAND.findIndex((x) => pctOf(b) >= x.min)}-${Math.max(1, Math.round(pctOf(b) / 25))}` : "win-off");
 
 type Placing = { kind: "building" | "complex"; id: string; label: string } | null;
 type Label = { id: string; x: number; y: number };
@@ -109,7 +133,7 @@ function createEngine(map: MlMap, initial: { buildings: MapBuilding[]; mode: Mod
     for (const b of located()) {
       const ring = footprint(b);
       const color = colorFor(pctOf(b));
-      const props = { bid: b.id, color, height: Math.max(9, b.floors * 3), sel: b.id === st.selected ? 1 : 0 };
+      const props = { bid: b.id, color: b.active > 0 ? color : "#5b6662", pat: patternFor(b), height: Math.max(9, b.floors * 3), sel: b.id === st.selected ? 1 : 0, lit: b.active > 0 ? 1 : 0 };
       features.push({ type: "Feature", properties: props, geometry: { type: "Polygon", coordinates: [ring] } });
       features.push({ type: "Feature", properties: props, geometry: { type: "LineString", coordinates: ring } });
     }
@@ -128,13 +152,26 @@ function createEngine(map: MlMap, initial: { buildings: MapBuilding[]; mode: Mod
   }
 
   function decorate() {
-    const dark = st.mode === "tun";
-    for (const l of map.getStyle().layers) {
-      if (l.type === "fill-extrusion" || (l.type === "fill" && "source-layer" in l && l["source-layer"] === "building")) {
-        map.setLayoutProperty(l.id, "visibility", "none");
-      }
+    const night = st.mode !== "kun";
+    const sat = st.mode === "sputnik";
+    const layers = map.getStyle().layers;
+    for (const l of layers) {
+      const isBuilding = l.type === "fill-extrusion" || (l.type === "fill" && "source-layer" in l && l["source-layer"] === "building");
+      // sputnikda yer surati ko'rinishi uchun rangli fon/maydon/yo'l qatlamlarini yashiramiz, yozuvlar qoladi
+      const hideForSat = sat && (l.type === "background" || l.type === "fill" || l.type === "line");
+      if (isBuilding || hideForSat) map.setLayoutProperty(l.id, "visibility", "none");
     }
-    const firstSymbol = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
+    if (night) {
+      if (!map.hasImage("win-off")) map.addImage("win-off", windowsImage(0, null));
+      BAND.forEach((band, i) => {
+        for (let lv = 1; lv <= 4; lv++) if (!map.hasImage(`win-${i}-${lv}`)) map.addImage(`win-${i}-${lv}`, windowsImage(lv, band.color));
+      });
+    }
+    if (sat && !map.getSource("sat")) {
+      map.addSource("sat", { type: "raster", tiles: [SAT_TILES], tileSize: 256, maxzoom: 19, attribution: SAT_ATTR });
+      map.addLayer({ id: "sat", type: "raster", source: "sat", paint: { "raster-brightness-max": 0.55, "raster-saturation": -0.25, "raster-contrast": 0.1 } }, layers[0]?.id);
+    }
+    const firstSymbol = layers.find((l) => l.type === "symbol")?.id;
     if (!map.getLayer("eco-city-3d")) {
       map.addLayer(
         {
@@ -144,24 +181,26 @@ function createEngine(map: MlMap, initial: { buildings: MapBuilding[]; mode: Mod
           "source-layer": "building",
           minzoom: 13,
           paint: {
-            "fill-extrusion-color": dark ? "#2a3532" : "#d9dedb",
+            "fill-extrusion-color": night ? "#26302d" : "#d9dedb",
+            ...(night ? { "fill-extrusion-pattern": "win-off" } : {}),
             "fill-extrusion-height": ["coalesce", ["get", "render_height"], 12],
             "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-            "fill-extrusion-opacity": 0.92,
+            "fill-extrusion-opacity": sat ? 0.88 : 0.92,
           },
         },
         firstSymbol,
       );
     }
-    map.setLight({ anchor: "map", color: dark ? "#cfe8ff" : "#ffffff", intensity: dark ? 0.35 : 0.5, position: [1.3, 210, 35] });
+    map.setLight({ anchor: "map", color: night ? "#cfe8ff" : "#ffffff", intensity: night ? 0.35 : 0.5, position: [1.3, 210, 35] });
     if (!map.getSource("eco")) {
       map.addSource("eco", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({
         id: "eco-glow",
         type: "line",
         source: "eco",
-        filter: ["==", ["geometry-type"], "LineString"],
-        paint: { "line-color": ["get", "color"], "line-width": ["case", ["==", ["get", "sel"], 1], 20, 12], "line-blur": 10, "line-opacity": dark ? 0.8 : 0.5 },
+        // faqat obunasi bor uylar yonadi
+        filter: ["all", ["==", ["geometry-type"], "LineString"], ["==", ["get", "lit"], 1]],
+        paint: { "line-color": ["get", "color"], "line-width": ["case", ["==", ["get", "sel"], 1], 22, 14], "line-blur": 12, "line-opacity": night ? 0.85 : 0.5 },
       });
       map.addLayer({
         id: "eco-houses",
@@ -170,9 +209,10 @@ function createEngine(map: MlMap, initial: { buildings: MapBuilding[]; mode: Mod
         filter: ["==", ["geometry-type"], "Polygon"],
         paint: {
           "fill-extrusion-color": ["get", "color"],
+          ...(night ? { "fill-extrusion-pattern": ["get", "pat"] } : {}),
           "fill-extrusion-height": ["get", "height"],
           "fill-extrusion-base": 0,
-          "fill-extrusion-opacity": 0.95,
+          "fill-extrusion-opacity": 0.97,
         },
       });
     }
@@ -221,7 +261,7 @@ function createEngine(map: MlMap, initial: { buildings: MapBuilding[]; mode: Mod
     },
     setMode(m: Mode) {
       st.mode = m;
-      map.setStyle(STYLES[m]);
+      map.setStyle(styleFor(m), { diff: false });
     },
     fly(center: [number, number], zoom = 16.6) {
       map.flyTo({ center, zoom, pitch: 50, bearing: -25, duration: 1800, essential: true });
@@ -241,7 +281,7 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
   const box = useRef<HTMLDivElement>(null);
   const engine = useRef<ReturnType<typeof createEngine> | null>(null);
   const [buildings, setBuildings] = useState(initialBuildings);
-  const [mode, setMode] = useState<Mode>("tun");
+  const [mode, setMode] = useState<Mode>("sputnik");
   const [labels, setLabels] = useState<Label[]>([]);
   const firstB = initialBuildings.find((b) => b.id === initialBuilding);
   const [complexId, setComplexId] = useState<string | null>(firstB?.complexId ?? complexes.find((c) => centerOf(c, initialBuildings))?.id ?? complexes[0]?.id ?? null);
@@ -310,7 +350,7 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
       map.once("load", () => setReady(true));
       map.addControl(new ml.NavigationControl({ visualizePitch: true }), "bottom-right");
       map.addControl(new ml.GeolocateControl({ trackUserLocation: false }), "bottom-right");
-      engine.current = createEngine(map, { buildings: initialBuildings, mode: "tun" }, {
+      engine.current = createEngine(map, { buildings: initialBuildings, mode: "sputnik" }, {
         onLabels: setLabels,
         onSelect: (id) => setSelectedId(id),
         onPick: (lng, lat) => pickRef.current(lng, lat),
@@ -398,9 +438,9 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
         </div>
         <div className="flex-1" />
         <div className={cn("flex gap-1 rounded-2xl p-1", panel)}>
-          {(["tun", "kun"] as Mode[]).map((m) => (
+          {(["sputnik", "tun", "kun"] as Mode[]).map((m) => (
             <button key={m} type="button" onClick={() => chooseMode(m)} className={cn("rounded-xl px-3 py-2 text-sm font-semibold", mode === m ? "bg-lime text-brand-900" : mut)}>
-              {m === "tun" ? "🌙 Tun" : "☀️ Kun"}
+              {m === "sputnik" ? "🛰 Sputnik" : m === "tun" ? "🌙 Tun" : "☀️ Kun"}
             </button>
           ))}
         </div>
@@ -478,6 +518,16 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
                 <Navigation className="size-4" /> Yandex Navigator’da yo‘l
               </a>
             ) : null}
+            {selected.lat !== null ? (
+              <a
+                href={`https://yandex.uz/maps/?ll=${selected.lng},${selected.lat}&z=18&panorama%5Bpoint%5D=${selected.lng},${selected.lat}&panorama%5Bdirection%5D=0,0`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cn("flex items-center justify-center gap-2 rounded-xl border py-3 text-sm font-bold", light ? "border-black/10" : "border-white/15")}
+              >
+                👁 Ko‘chadan ko‘rish (Yandex panorama)
+              </a>
+            ) : null}
             {canEdit && (
               <button type="button" onClick={() => setPlacing({ kind: "building", id: selected.id, label: `${selected.number}-uy` })} className={cn("flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold", light ? "bg-black/5" : "bg-white/5")}>
                 <Crosshair className="size-4" /> {selected.lat === null ? "Xaritaga joylash" : "Joyini o‘zgartirish"}
@@ -522,7 +572,7 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
             {b.label}
           </span>
         ))}
-        <span className={mut}>· kulrang — bizniki emas</span>
+        <span className={mut}>· yoniq — obunasi bor, qorong‘i — obuna yo‘q</span>
       </div>
     </div>
   );
