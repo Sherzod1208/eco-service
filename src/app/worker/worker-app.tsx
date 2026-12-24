@@ -468,7 +468,7 @@ async function submitOp(supabase: ReturnType<typeof createClient>, employeeId: s
     const up = await supabase.storage.from("task-photos").upload(path, op.photo, { contentType: "image/jpeg", upsert: true });
     if (up.error && !up.error.message.includes("exists")) throw up.error;
   }
-  const { data, error } = await supabase.rpc("complete_task", {
+  const { data, error } = await supabase.rpc("complete_task_v2", {
     p_task_id: op.taskId, p_action: op.action, p_qr_token: op.qrToken ?? null,
     p_photo_path: path, p_photo_sha256: op.photoSha ?? null, p_photo_size: op.photo?.size ?? null,
     p_problem: op.problem ?? null, p_note: op.note ?? null, p_client_op_id: op.opId, p_client_time: op.clientTime,

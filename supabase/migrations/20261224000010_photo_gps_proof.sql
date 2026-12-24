@@ -1,6 +1,6 @@
 -- Service proof without door stickers: photo + the worker's GPS position at the building.
--- Additive: new nullable columns, no data removed. complete_task gains three optional
--- arguments (the old signature is dropped so the call is not ambiguous).
+-- Additive: new nullable columns, no data removed. The new complete_task_v2 takes three
+-- extra optional arguments (lat, lng, accuracy); the old complete_task stays as it is.
 alter table public.daily_tasks
   add column if not exists geo_verified boolean not null default false,
   add column if not exists geo_distance_m integer,
@@ -8,10 +8,7 @@ alter table public.daily_tasks
   add column if not exists done_lng double precision,
   add column if not exists done_accuracy_m integer;
 
-drop function if exists public.complete_task(uuid, public.task_status, text, text, text, integer,
-  public.problem_type, text, text, timestamptz);
-
-create or replace function public.complete_task(
+create or replace function public.complete_task_v2(
   p_task_id uuid, p_action public.task_status, p_qr_token text default null,
   p_photo_path text default null, p_photo_sha256 text default null, p_photo_size integer default null,
   p_problem public.problem_type default null, p_note text default null,
@@ -129,7 +126,7 @@ begin
                             'geo_verified', v_geo, 'distance_m', v_dist);
 end $$;
 
-revoke execute on function public.complete_task(uuid, public.task_status, text, text, text, integer,
+revoke execute on function public.complete_task_v2(uuid, public.task_status, text, text, text, integer,
   public.problem_type, text, text, timestamptz, double precision, double precision, double precision) from public, anon;
-grant execute on function public.complete_task(uuid, public.task_status, text, text, text, integer,
+grant execute on function public.complete_task_v2(uuid, public.task_status, text, text, text, integer,
   public.problem_type, text, text, timestamptz, double precision, double precision, double precision) to authenticated, service_role;
