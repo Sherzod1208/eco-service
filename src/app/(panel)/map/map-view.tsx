@@ -414,7 +414,9 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
         yandex_http_429: " (Yandex kunlik limiti tugadi)",
         yandex_network: " (Yandex bilan aloqa yo‘q)",
       };
-      setMsg({ ok: false, text: `Topilmadi${why[r.error] ?? ""}. Masalan: “Yunusobod Manzara” yoki “Ko‘kcha, Behzod 27”` });
+      const base = r.error.split(":")[0];
+      const detail = r.error.includes(":") ? ` — Yandex: ${r.error.slice(r.error.indexOf(":") + 1)}` : "";
+      setMsg({ ok: false, text: `Topilmadi${why[base] ?? ""}${detail}. Masalan: “Yunusobod Manzara” yoki “Ko‘kcha, Behzod 27”` });
       return;
     }
     engine.current?.fly([r.lng, r.lat], r.house ? 17.4 : 16.2);

@@ -62,8 +62,11 @@ async function yandexList(params: Record<string, string>): Promise<YaHit[] | nul
   try {
     const r = await fetch(u, { signal: AbortSignal.timeout(6000), cache: "no-store" });
     if (!r.ok) {
-      yaIssue = `http_${r.status}`;
-      console.error("[geocode] yandex", r.status, (await r.text().catch(() => "")).slice(0, 200));
+      const body = (await r.text().catch(() => "")).slice(0, 300);
+      console.error("[geocode] yandex", r.status, body);
+      // Yandex xabarini ko'rsatamiz (kalit unda bo'lmaydi), sababini bilish uchun
+      const why = body.match(/"message"\s*:\s*"([^"]{1,120})"/)?.[1] ?? body.replace(/<[^>]+>/g, " ").trim().slice(0, 80);
+      yaIssue = `http_${r.status}${why ? `:${why}` : ""}`;
       return null;
     }
     type Member = { GeoObject: { name: string; description?: string; Point: { pos: string }; metaDataProperty: { GeocoderMetaData: { kind: string; precision: string; text?: string } } } };
