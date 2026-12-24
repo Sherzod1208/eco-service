@@ -530,7 +530,7 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
       </div>
 
       {/* yuqori qator */}
-      <div className="absolute left-3 right-3 top-3 flex flex-wrap items-center gap-2 sm:left-4 sm:right-4 sm:top-4">
+      <div className="absolute left-3 right-3 top-3 z-40 flex flex-wrap items-center gap-2 sm:left-4 sm:right-4 sm:top-4">
         <div className={cn("flex max-w-full gap-1 overflow-x-auto rounded-2xl p-1", panel)}>
           {complexes.length === 0 && <span className={cn("px-3 py-2 text-sm", mut)}>Majmualar hali qo‘shilmagan</span>}
           {complexes.map((c) => (
@@ -545,7 +545,7 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
             onKeyDown={(e) => e.key === "Escape" && setHints([])} placeholder="Manzil yoki majmua: Yunusobod Manzara"
             className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:opacity-60" />
           {hints.length > 0 && (
-            <div className={cn("absolute left-0 right-0 top-[calc(100%+6px)] z-30 overflow-hidden rounded-2xl py-1", panel)}>
+            <div className={cn("absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-80 overflow-y-auto rounded-2xl border py-1 shadow-2xl", light ? "border-black/10 bg-white text-[#102C25]" : "border-white/10 bg-[#0c1c18] text-white")}>
               {hints.map((h, i) => (
                 <button key={`${h.uri ?? ""}${i}`} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => chooseHint(h)}
                   className={cn("flex w-full items-start gap-2 px-3 py-2 text-left", light ? "hover:bg-black/5" : "hover:bg-white/10")}>
