@@ -366,10 +366,17 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
     e.preventDefault();
     if (query.trim().length < 2) return;
     setSearching(true);
-    const r = await findPlace(query).catch(() => null);
+    const r = await findPlace(query).catch(() => ({ error: "network" }));
     setSearching(false);
-    if (!r) {
-      setMsg({ ok: false, text: "Topilmadi. Boshqacha yozib ko‘ring: masalan “Yunusobod Manzara”" });
+    if ("error" in r) {
+      const why: Record<string, string> = {
+        yandex_no_key: " (Yandex kaliti ulanmagan)",
+        yandex_http_403: " (Yandex kaliti hali faol emas yoki noto‘g‘ri)",
+        yandex_http_401: " (Yandex kaliti noto‘g‘ri)",
+        yandex_http_429: " (Yandex kunlik limiti tugadi)",
+        yandex_network: " (Yandex bilan aloqa yo‘q)",
+      };
+      setMsg({ ok: false, text: `Topilmadi${why[r.error] ?? ""}. Masalan: “Yunusobod Manzara” yoki “Ko‘kcha, Behzod 27”` });
       return;
     }
     engine.current?.fly([r.lng, r.lat], r.house ? 17.4 : 16.2);

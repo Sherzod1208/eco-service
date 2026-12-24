@@ -48,17 +48,25 @@ async function search(q: string): Promise<Hit | null> {
 
 /** Yandex Geocoder (kalit bo'lsa). Majmua nomlarini ham yaxshi topadi: "Yunusobod Manzara". */
 type YaHit = { lat: number; lng: number; house: boolean; kind: string; name: string };
-async function yandex(q: string): Promise<YaHit | null> {
+let yaIssue: string | null = null;
+async function yandex(q: string, lang = "ru_RU"): Promise<YaHit | null> {
   const key = process.env.YANDEX_GEOCODER_KEY;
-  if (!key) return null;
+  if (!key) {
+    yaIssue = "no_key";
+    return null;
+  }
   const u = new URL("https://geocode-maps.yandex.ru/v1/");
   u.search = new URLSearchParams({
-    apikey: key, geocode: q, format: "json", lang: "ru_RU", results: "5",
+    apikey: key, geocode: q, format: "json", lang, results: "5",
     ll: "69.28,41.31", spn: "0.5,0.35", rspn: "1",
   }).toString();
   try {
     const r = await fetch(u, { signal: AbortSignal.timeout(6000), cache: "no-store" });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      yaIssue = `http_${r.status}`;
+      console.error("[geocode] yandex", r.status, (await r.text().catch(() => "")).slice(0, 200));
+      return null;
+    }
     type Member = { GeoObject: { name: string; Point: { pos: string }; metaDataProperty: { GeocoderMetaData: { kind: string; precision: string } } } };
     const j = (await r.json()) as { response?: { GeoObjectCollection?: { featureMember?: Member[] } } };
     for (const m of j.response?.GeoObjectCollection?.featureMember ?? []) {
@@ -69,20 +77,27 @@ async function yandex(q: string): Promise<YaHit | null> {
       if (["country", "province", "area", "locality"].includes(meta.kind)) continue;
       return { lat, lng, house: meta.kind === "house" && ["exact", "number"].includes(meta.precision), kind: meta.kind, name: g.name };
     }
-  } catch {
-    /* tarmoq xatosi */
+  } catch (e) {
+    yaIssue = "network";
+    console.error("[geocode] yandex network", e);
+    return null;
   }
+  yaIssue = "not_found";
   return null;
 }
 
 /** Xaritadagi qidiruv qutisi uchun: "Yunusobod Manzara", "Chilonzor 9 kvartal 12" va h.k. */
-export async function searchPlace(q: string): Promise<{ lat: number; lng: number; name: string; house: boolean } | null> {
+export type PlaceResult = { lat: number; lng: number; name: string; house: boolean } | { error: string };
+export async function searchPlace(q: string): Promise<PlaceResult> {
   const text = q.trim().slice(0, 150);
-  if (text.length < 2) return null;
-  const y = (await yandex(`Ташкент, ${text}`)) ?? (await yandex(text));
+  if (text.length < 2) return { error: "not_found" };
+  yaIssue = null;
+  const y = (await yandex(`Ташкент, ${text}`)) ?? (await yandex(`Toshkent, ${text}`, "uz_UZ")) ?? (await yandex(text, "uz_UZ"));
   if (y) return { lat: y.lat, lng: y.lng, name: y.name, house: y.house };
+  const issue = yaIssue;
   const o = await search(`${text}, Toshkent`);
-  return o ? { lat: o.lat, lng: o.lng, name: text, house: o.house } : null;
+  if (o) return { lat: o.lat, lng: o.lng, name: text, house: o.house };
+  return { error: issue && issue !== "not_found" ? `yandex_${issue}` : "not_found" };
 }
 
 /** Bir nechta yozilish variantini sinaydi: avval aniq uy, keyin majmua, oxirida tuman markazi. */
