@@ -47,19 +47,18 @@ async function search(q: string): Promise<Hit | null> {
 }
 
 /** Yandex Geocoder (kalit bo'lsa). Majmua nomlarini ham yaxshi topadi: "Yunusobod Manzara". */
-type YaHit = { lat: number; lng: number; house: boolean; kind: string; name: string };
+type YaHit = { lat: number; lng: number; house: boolean; kind: string; name: string; address: string };
 let yaIssue: string | null = null;
-async function yandex(q: string, lang = "ru_RU"): Promise<YaHit | null> {
-  const key = process.env.YANDEX_GEOCODER_KEY;
+const yaKey = (name: string) => process.env[name]?.trim() || null;
+
+async function yandexList(params: Record<string, string>): Promise<YaHit[] | null> {
+  const key = yaKey("YANDEX_GEOCODER_KEY");
   if (!key) {
     yaIssue = "no_key";
     return null;
   }
   const u = new URL("https://geocode-maps.yandex.ru/v1/");
-  u.search = new URLSearchParams({
-    apikey: key, geocode: q, format: "json", lang, results: "5",
-    ll: "69.28,41.31", spn: "0.5,0.35", rspn: "1",
-  }).toString();
+  u.search = new URLSearchParams({ apikey: key, format: "json", lang: "ru_RU", results: "6", ...params }).toString();
   try {
     const r = await fetch(u, { signal: AbortSignal.timeout(6000), cache: "no-store" });
     if (!r.ok) {
@@ -67,23 +66,69 @@ async function yandex(q: string, lang = "ru_RU"): Promise<YaHit | null> {
       console.error("[geocode] yandex", r.status, (await r.text().catch(() => "")).slice(0, 200));
       return null;
     }
-    type Member = { GeoObject: { name: string; Point: { pos: string }; metaDataProperty: { GeocoderMetaData: { kind: string; precision: string } } } };
+    type Member = { GeoObject: { name: string; description?: string; Point: { pos: string }; metaDataProperty: { GeocoderMetaData: { kind: string; precision: string; text?: string } } } };
     const j = (await r.json()) as { response?: { GeoObjectCollection?: { featureMember?: Member[] } } };
+    const out: YaHit[] = [];
     for (const m of j.response?.GeoObjectCollection?.featureMember ?? []) {
       const g = m.GeoObject, meta = g.metaDataProperty.GeocoderMetaData;
       const [lng, lat] = g.Point.pos.split(" ").map(Number);
       if (lat < BOX.minLat || lat > BOX.maxLat || lng < BOX.minLng || lng > BOX.maxLng) continue;
       // butun shahar yoki viloyat — foydasiz natija
       if (["country", "province", "area", "locality"].includes(meta.kind)) continue;
-      return { lat, lng, house: meta.kind === "house" && ["exact", "number"].includes(meta.precision), kind: meta.kind, name: g.name };
+      out.push({ lat, lng, house: meta.kind === "house" && ["exact", "number"].includes(meta.precision), kind: meta.kind, name: g.name, address: g.description ?? meta.text ?? "" });
     }
+    if (!out.length) yaIssue = "not_found";
+    return out;
   } catch (e) {
     yaIssue = "network";
     console.error("[geocode] yandex network", e);
     return null;
   }
-  yaIssue = "not_found";
-  return null;
+}
+async function yandex(q: string, lang = "ru_RU"): Promise<YaHit | null> {
+  const list = await yandexList({ geocode: q, lang, ll: "69.28,41.31", spn: "0.5,0.35", rspn: "1" });
+  return list?.[0] ?? null;
+}
+
+/** Yozayotganda takliflar (Yandex Geosuggest, kalit bo'lsa; bo'lmasa Geocoder ro'yxati). */
+export type Suggestion = { title: string; subtitle: string; uri?: string; lat?: number; lng?: number };
+export async function suggestPlaces(text: string): Promise<{ items: Suggestion[]; error?: string }> {
+  const q = text.trim().slice(0, 120);
+  if (q.length < 2) return { items: [] };
+  yaIssue = null;
+  const sKey = yaKey("YANDEX_SUGGEST_KEY");
+  if (sKey) {
+    const u = new URL("https://suggest-maps.yandex.ru/v1/suggest");
+    u.search = new URLSearchParams({
+      apikey: sKey, text: q, lang: "ru", ll: "69.28,41.31", spn: "0.5,0.35", strict_bounds: "1",
+      results: "7", print_address: "1", attrs: "uri", types: "geo,street,house,biz",
+    }).toString();
+    try {
+      const r = await fetch(u, { signal: AbortSignal.timeout(4000), cache: "no-store" });
+      if (r.ok) {
+        const j = (await r.json()) as { results?: { title?: { text: string }; subtitle?: { text: string }; uri?: string; address?: { formatted_address?: string } }[] };
+        const items = (j.results ?? []).filter((x) => x.uri && x.title).map((x) => ({
+          title: x.title!.text, subtitle: x.subtitle?.text ?? x.address?.formatted_address ?? "", uri: x.uri,
+        }));
+        if (items.length) return { items };
+      } else {
+        console.error("[geocode] suggest", r.status, (await r.text().catch(() => "")).slice(0, 200));
+      }
+    } catch (e) {
+      console.error("[geocode] suggest network", e);
+    }
+  }
+  const list = await yandexList({ geocode: `Ташкент, ${q}`, ll: "69.28,41.31", spn: "0.5,0.35", rspn: "1" });
+  if (list) return { items: list.map((h) => ({ title: h.name, subtitle: h.address, lat: h.lat, lng: h.lng })) };
+  return { items: [], error: yaIssue && yaIssue !== "not_found" ? `yandex_${yaIssue}` : undefined };
+}
+
+/** Taklifdagi uri bo'yicha aniq koordinatani olish. */
+export async function resolveUri(uri: string): Promise<{ lat: number; lng: number; name: string; house: boolean } | null> {
+  if (!/^ymapsbm1:\/\//.test(uri)) return null;
+  const list = await yandexList({ uri, results: "1" });
+  const h = list?.[0];
+  return h ? { lat: h.lat, lng: h.lng, name: h.name, house: h.house } : null;
 }
 
 /** Xaritadagi qidiruv qutisi uchun: "Yunusobod Manzara", "Chilonzor 9 kvartal 12" va h.k. */

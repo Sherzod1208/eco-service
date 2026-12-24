@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { Map as MlMap, GeoJSONSource, MapGeoJSONFeature, MapMouseEvent } from "maplibre-gl";
 import { MapPin, Navigation, Crosshair, X, Search, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { setLocation, autoLocate, findPlace } from "./actions";
+import { setLocation, autoLocate, findPlace, suggest, resolvePlace } from "./actions";
 
 export type MapComplex = { id: string; name: string; district: string; lat: number | null; lng: number | null };
 export type MapBuilding = {
@@ -293,6 +293,9 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
   const [locating, setLocating] = useState(false);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
+  const [hints, setHints] = useState<{ title: string; subtitle: string; uri?: string; lat?: number; lng?: number }[]>([]);
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hintSeq = useRef(0);
 
   const complex = complexes.find((c) => c.id === complexId);
   const inComplex = useMemo(() => buildings.filter((b) => b.complexId === complexId), [buildings, complexId]);
@@ -362,9 +365,44 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
     };
   }, [ready, canEdit, initialBuildings]);
 
+  function onType(v: string) {
+    setQuery(v);
+    if (hintTimer.current) clearTimeout(hintTimer.current);
+    if (v.trim().length < 3) {
+      setHints([]);
+      return;
+    }
+    hintTimer.current = setTimeout(async () => {
+      const seq = ++hintSeq.current;
+      const r = await suggest(v).catch(() => ({ items: [] }));
+      if (seq === hintSeq.current) setHints(r.items);
+    }, 350);
+  }
+  async function chooseHint(h: { title: string; subtitle: string; uri?: string; lat?: number; lng?: number }) {
+    setHints([]);
+    setQuery(h.title);
+    let pos = h.lat !== undefined && h.lng !== undefined ? { lat: h.lat, lng: h.lng, house: false } : null;
+    if (!pos && h.uri) {
+      setSearching(true);
+      const r = await resolvePlace(h.uri).catch(() => null);
+      setSearching(false);
+      if (r) pos = r;
+    }
+    if (!pos) {
+      setMsg({ ok: false, text: "Bu joyning koordinatasi topilmadi" });
+      return;
+    }
+    engine.current?.fly([pos.lng, pos.lat], pos.house ? 17.4 : 16.4);
+    setMsg({ ok: true, text: `📍 ${h.title}${placing ? " — endi uyning ustiga bosing" : ""}` });
+  }
+
   async function onSearch(e: React.FormEvent) {
     e.preventDefault();
     if (query.trim().length < 2) return;
+    if (hints.length) {
+      await chooseHint(hints[0]);
+      return;
+    }
     setSearching(true);
     const r = await findPlace(query).catch(() => ({ error: "network" }));
     setSearching(false);
@@ -499,10 +537,25 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
             </button>
           ))}
         </div>
-        <form onSubmit={onSearch} className={cn("flex h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl px-3 sm:max-w-md", panel)}>
+        <form onSubmit={onSearch} className={cn("relative flex h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl px-3 sm:max-w-md", panel)}>
           {searching ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <Search className={cn("size-4 shrink-0", mut)} />}
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Manzil yoki majmua: Yunusobod Manzara"
+          <input value={query} onChange={(e) => onType(e.target.value)} onBlur={() => setTimeout(() => setHints([]), 200)}
+            onKeyDown={(e) => e.key === "Escape" && setHints([])} placeholder="Manzil yoki majmua: Yunusobod Manzara"
             className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:opacity-60" />
+          {hints.length > 0 && (
+            <div className={cn("absolute left-0 right-0 top-[calc(100%+6px)] z-30 overflow-hidden rounded-2xl py-1", panel)}>
+              {hints.map((h, i) => (
+                <button key={`${h.uri ?? ""}${i}`} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => chooseHint(h)}
+                  className={cn("flex w-full items-start gap-2 px-3 py-2 text-left", light ? "hover:bg-black/5" : "hover:bg-white/10")}>
+                  <MapPin className="mt-0.5 size-4 shrink-0 text-lime" />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold">{h.title}</span>
+                    {h.subtitle && <span className={cn("block truncate text-xs", mut)}>{h.subtitle}</span>}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </form>
         <div className="hidden flex-1 lg:block" />
         <div className={cn("flex gap-1 rounded-2xl p-1", panel)}>

@@ -3,7 +3,7 @@ import { requireStaff } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { run, check } from "@/lib/server-action";
 import type { ActionState } from "@/lib/action";
-import { locateBuilding, searchPlace } from "@/lib/geocode";
+import { locateBuilding, searchPlace, suggestPlaces, resolveUri } from "@/lib/geocode";
 
 function coords(lat: number, lng: number) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error("invalid_location");
@@ -32,4 +32,16 @@ export async function autoLocate(buildingId: string): Promise<{ level: "house" |
 export async function findPlace(q: string) {
   await requireStaff();
   return searchPlace(q);
+}
+
+/** Qidiruv qutisiga yozilayotganda takliflar. */
+export async function suggest(q: string) {
+  await requireStaff();
+  return suggestPlaces(q);
+}
+
+/** Tanlangan taklifning joyi. */
+export async function resolvePlace(uri: string) {
+  await requireStaff();
+  return resolveUri(uri);
 }
