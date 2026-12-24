@@ -99,8 +99,43 @@ async function yandex(q: string, lang = "ru_RU"): Promise<YaHit | null> {
   return list?.[0] ?? null;
 }
 
+/** OpenStreetMap Photon: kalitsiz, yozayotganda taklif beradi ("bex" → "Behzod ko'chasi"). */
+type PhotonFeature = { geometry: { coordinates: [number, number] }; properties: Record<string, string | undefined> };
+async function photon(q: string, limit = 7): Promise<Suggestion[]> {
+  const variants = [q];
+  // o'zbekcha "x" ko'pincha xaritada "h" bilan yozilgan: bexzod → behzod
+  if (/x/i.test(q)) variants.push(q.replace(/x/g, "h").replace(/X/g, "H"));
+  if (/o'|o‘|oʻ/i.test(q) === false && /ko/i.test(q)) variants.push(q.replace(/ko/gi, "ku"));
+  const out: Suggestion[] = [];
+  const seen = new Set<string>();
+  for (const v of variants) {
+    const u = new URL("https://photon.komoot.io/api/");
+    u.search = new URLSearchParams({ q: v, limit: String(limit), lat: "41.31", lon: "69.28", bbox: `${BOX.minLng},${BOX.minLat},${BOX.maxLng},${BOX.maxLat}` }).toString();
+    try {
+      const r = await fetch(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(5000), cache: "no-store" });
+      if (!r.ok) continue;
+      const j = (await r.json()) as { features?: PhotonFeature[] };
+      for (const f of j.features ?? []) {
+        const p = f.properties, [lng, lat] = f.geometry.coordinates;
+        const street = [p.street, p.housenumber].filter(Boolean).join(" ");
+        const title = p.name ?? (street || null);
+        if (!title) continue;
+        const subtitle = [p.name ? street : "", p.district ?? p.locality ?? "", p.city ?? ""].filter(Boolean).join(", ");
+        const key = `${title}|${Math.round(lat * 1e4)}|${Math.round(lng * 1e4)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ title, subtitle, lat, lng, house: !!p.housenumber });
+      }
+    } catch {
+      /* keyingi variant */
+    }
+    if (out.length >= limit) break;
+  }
+  return out.slice(0, limit);
+}
+
 /** Yozayotganda takliflar (Yandex Geosuggest, kalit bo'lsa; bo'lmasa Geocoder ro'yxati). */
-export type Suggestion = { title: string; subtitle: string; uri?: string; lat?: number; lng?: number };
+export type Suggestion = { title: string; subtitle: string; uri?: string; lat?: number; lng?: number; house?: boolean };
 export async function suggestPlaces(text: string): Promise<{ items: Suggestion[]; error?: string }> {
   const q = text.trim().slice(0, 120);
   if (q.length < 2) return { items: [] };
@@ -128,7 +163,9 @@ export async function suggestPlaces(text: string): Promise<{ items: Suggestion[]
     }
   }
   const list = await yandexList({ geocode: `Ташкент, ${q}`, ll: "69.28,41.31", spn: "0.5,0.35", rspn: "1" });
-  if (list) return { items: list.map((h) => ({ title: h.name, subtitle: h.address, lat: h.lat, lng: h.lng })) };
+  if (list?.length) return { items: list.map((h) => ({ title: h.name, subtitle: h.address, lat: h.lat, lng: h.lng, house: h.house })) };
+  const p = await photon(q);
+  if (p.length) return { items: p };
   return { items: [], error: yaIssue && yaIssue !== "not_found" ? `yandex_${yaIssue}` : undefined };
 }
 
@@ -149,6 +186,8 @@ export async function searchPlace(q: string): Promise<PlaceResult> {
   const y = (await yandex(`Ташкент, ${text}`)) ?? (await yandex(`Toshkent, ${text}`, "uz_UZ")) ?? (await yandex(text, "uz_UZ"));
   if (y) return { lat: y.lat, lng: y.lng, name: y.name, house: y.house };
   const issue = yaIssue;
+  const ph = (await photon(text, 1))[0];
+  if (ph?.lat !== undefined && ph.lng !== undefined) return { lat: ph.lat, lng: ph.lng, name: [ph.title, ph.subtitle].filter(Boolean).join(", "), house: !!ph.house };
   const o = await search(`${text}, Toshkent`);
   if (o) return { lat: o.lat, lng: o.lng, name: text, house: o.house };
   return { error: issue && issue !== "not_found" ? `yandex_${issue}` : "not_found" };

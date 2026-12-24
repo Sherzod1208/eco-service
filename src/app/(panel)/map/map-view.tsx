@@ -293,7 +293,7 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
   const [locating, setLocating] = useState(false);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
-  const [hints, setHints] = useState<{ title: string; subtitle: string; uri?: string; lat?: number; lng?: number }[]>([]);
+  const [hints, setHints] = useState<{ title: string; subtitle: string; uri?: string; lat?: number; lng?: number; house?: boolean }[]>([]);
   const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hintSeq = useRef(0);
 
@@ -378,10 +378,10 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
       if (seq === hintSeq.current) setHints(r.items);
     }, 350);
   }
-  async function chooseHint(h: { title: string; subtitle: string; uri?: string; lat?: number; lng?: number }) {
+  async function chooseHint(h: { title: string; subtitle: string; uri?: string; lat?: number; lng?: number; house?: boolean }) {
     setHints([]);
     setQuery(h.title);
-    let pos = h.lat !== undefined && h.lng !== undefined ? { lat: h.lat, lng: h.lng, house: false } : null;
+    let pos = h.lat !== undefined && h.lng !== undefined ? { lat: h.lat, lng: h.lng, house: !!h.house } : null;
     if (!pos && h.uri) {
       setSearching(true);
       const r = await resolvePlace(h.uri).catch(() => null);
