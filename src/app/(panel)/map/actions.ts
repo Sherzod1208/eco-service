@@ -3,6 +3,7 @@ import { requireStaff } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { run, check } from "@/lib/server-action";
 import type { ActionState } from "@/lib/action";
+import { locateBuilding } from "@/lib/geocode";
 
 function coords(lat: number, lng: number) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error("invalid_location");
@@ -18,4 +19,11 @@ export async function setLocation(kind: "building" | "complex", id: string, lat:
     if (!rows?.length) throw new Error("not_found");
     return kind === "building" ? "Uy xaritaga joylandi" : "Majmua joyi saqlandi";
   });
+}
+
+/** Joyi yo'q uyni manzil yozuvidan avtomatik topadi (OpenStreetMap). */
+export async function autoLocate(buildingId: string): Promise<{ level: "house" | "complex" | "district"; lat: number; lng: number } | null> {
+  await requireStaff(["super_admin", "commercial_manager", "operations_manager"]);
+  const sb = await createClient();
+  return locateBuilding(sb, buildingId);
 }

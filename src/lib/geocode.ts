@@ -1,0 +1,97 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+/**
+ * Manzil yozuvidan xaritadagi joyni topish (OpenStreetMap Nominatim, kalitsiz).
+ * Nominatim qoidasi: soniyasiga ko'pi bilan 1 so'rov, ilova nomi User-Agent'da.
+ */
+const UA = "EcoService/1.0 (waste pickup management)";
+// Toshkent atrofi: natija shu chegaradan tashqarida bo'lsa qabul qilinmaydi
+const BOX = { minLng: 69.05, maxLng: 69.55, minLat: 41.15, maxLat: 41.48 };
+
+const RU: Record<string, string> = {
+  bektemir: "Бектемир", chilonzor: "Чиланзар", mirobod: "Мирабад", "mirzo ulug'bek": "Мирзо-Улугбек",
+  olmazor: "Алмазар", sergeli: "Сергели", shayxontohur: "Шайхантахур", uchtepa: "Учтепа",
+  yakkasaroy: "Яккасарай", yangihayot: "Янгихаят", yashnobod: "Яшнабад", yunusobod: "Юнусабад",
+};
+const norm = (s: string) => s.toLowerCase().replace(/[‘’ʻʼ`]/g, "'").trim();
+
+type Hit = { lat: number; lng: number; house: boolean };
+export type GeoResult = { level: "house" | "complex" | "district"; lat: number; lng: number };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let last = 0;
+
+async function search(q: string): Promise<Hit | null> {
+  const wait = last + 1100 - Date.now();
+  if (wait > 0) await sleep(wait);
+  last = Date.now();
+  const u = new URL("https://nominatim.openstreetmap.org/search");
+  u.search = new URLSearchParams({
+    q, format: "jsonv2", addressdetails: "1", limit: "3", countrycodes: "uz", "accept-language": "uz,ru",
+    viewbox: `${BOX.minLng},${BOX.maxLat},${BOX.maxLng},${BOX.minLat}`, bounded: "1",
+  }).toString();
+  try {
+    const r = await fetch(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(6000), cache: "no-store" });
+    if (!r.ok) return null;
+    const rows = (await r.json()) as { lat: string; lon: string; address?: { house_number?: string } }[];
+    for (const row of rows) {
+      const lat = Number(row.lat), lng = Number(row.lon);
+      if (lat < BOX.minLat || lat > BOX.maxLat || lng < BOX.minLng || lng > BOX.maxLng) continue;
+      return { lat, lng, house: !!row.address?.house_number };
+    }
+  } catch {
+    /* tarmoq xatosi — keyingi variantga o'tamiz */
+  }
+  return null;
+}
+
+/** Bir nechta yozilish variantini sinaydi: avval aniq uy, keyin majmua, oxirida tuman markazi. */
+export async function geocodeAddress(a: { district: string; complex: string; house: string }): Promise<GeoResult | null> {
+  const district = a.district.trim(), complex = a.complex.trim(), house = a.house.trim();
+  const ru = RU[norm(district)] ?? district;
+  const quarter = complex.match(/(\d{1,3})\s*[-–]?\s*(kvartal|mavze|квартал|массив|mavzesi)?/i)?.[1];
+  const named = complex.replace(/\d+/g, "").replace(/kvartal|mavze|квартал/gi, "").trim();
+
+  const houseQ = [
+    `${complex} ${house}, ${district}, Toshkent`,
+    ...(quarter ? [`${ru}-${quarter}, ${house}, Ташкент`, `${ru} ${quarter} квартал ${house}, Ташкент`] : []),
+    ...(named && !quarter ? [`${named} ${house}, Ташкент`] : []),
+  ];
+  for (const q of houseQ) {
+    const h = await search(q);
+    if (h?.house) return { level: "house", lat: h.lat, lng: h.lng };
+  }
+  const complexQ = [`${complex}, ${district}, Toshkent`, ...(quarter ? [`${ru}-${quarter}, Ташкент`] : [])];
+  for (const q of complexQ) {
+    const h = await search(q);
+    if (h) return { level: "complex", lat: h.lat, lng: h.lng };
+  }
+  const d = await search(`${ru} район, Ташкент`);
+  return d ? { level: "district", lat: d.lat, lng: d.lng } : null;
+}
+
+type BuildingRow = {
+  id: string; number: string; lat: number | null; complex_id: string;
+  complex: { lat: number | null; name: string; mahalla: { district: { name: string } | null } | null } | null;
+};
+
+/**
+ * Uyning joyi yo'q bo'lsa topib saqlaydi. Aniq uy topilsa — uyga, faqat majmua topilsa — majmuaga yoziladi.
+ * Tuman markazi saqlanmaydi (noto'g'ri joy ko'rsatmaslik uchun), faqat qaytariladi.
+ */
+export async function locateBuilding(sb: SupabaseClient, buildingId: string): Promise<GeoResult | null> {
+  const { data } = await sb
+    .from("buildings")
+    .select("id, number, lat, complex_id, complex:residential_complexes(lat, name, mahalla:mahallas(district:districts(name)))")
+    .eq("id", buildingId)
+    .maybeSingle();
+  const b = data as unknown as BuildingRow | null;
+  if (!b || b.lat !== null || !b.complex) return null;
+  const res = await geocodeAddress({ district: b.complex.mahalla?.district?.name ?? "", complex: b.complex.name, house: b.number });
+  if (!res) return null;
+  const pos = { lat: Math.round(res.lat * 1e7) / 1e7, lng: Math.round(res.lng * 1e7) / 1e7 };
+  if (res.level === "house") await sb.from("buildings").update(pos).eq("id", b.id).is("lat", null);
+  if (res.level !== "district" && b.complex.lat === null) await sb.from("residential_complexes").update(pos).eq("id", b.complex_id).is("lat", null);
+  return { ...res, ...pos };
+}

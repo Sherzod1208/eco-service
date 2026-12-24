@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { Map as MlMap, GeoJSONSource, MapGeoJSONFeature, MapMouseEvent } from "maplibre-gl";
 import { MapPin, Navigation, Crosshair, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { setLocation } from "./actions";
+import { setLocation, autoLocate } from "./actions";
 
 export type MapComplex = { id: string; name: string; district: string; lat: number | null; lng: number | null };
 export type MapBuilding = {
@@ -290,6 +290,7 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const [ready, setReady] = useState(false);
+  const [locating, setLocating] = useState(false);
 
   const complex = complexes.find((c) => c.id === complexId);
   const inComplex = useMemo(() => buildings.filter((b) => b.complexId === complexId), [buildings, complexId]);
@@ -320,6 +321,45 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
       }
     });
   }
+  // Joyi yo'q uylarni manzil yozuvidan avtomatik topamiz (xarita tayyor bo'lgach, bir marta)
+  const autoDone = useRef(false);
+  useEffect(() => {
+    if (!ready || !canEdit || autoDone.current) return;
+    autoDone.current = true;
+    const todo = initialBuildings.filter((b) => b.lat === null).slice(0, 6);
+    if (!todo.length) return;
+    let cancelled = false;
+    (async () => {
+      setLocating(true);
+      let flown = false;
+      for (const b of todo) {
+        const r = await autoLocate(b.id).catch(() => null);
+        if (cancelled) return;
+        if (!r) continue;
+        if (r.level === "house") {
+          setBuildings((bs) => bs.map((x) => (x.id === b.id ? { ...x, lat: r.lat, lng: r.lng } : x)));
+          if (!flown) {
+            flown = true;
+            setComplexId(b.complexId);
+            setSelectedId(b.id);
+            engine.current?.fly([r.lng, r.lat], 17);
+            setMsg({ ok: true, text: `${b.number}-uy manzil bo‘yicha xaritaga joylandi` });
+          }
+        } else if (!flown) {
+          flown = true;
+          setComplexId(b.complexId);
+          engine.current?.fly([r.lng, r.lat], r.level === "complex" ? 16.4 : 14.5);
+          setPlacing({ kind: "building", id: b.id, label: `${b.number}-uy` });
+          setMsg({ ok: true, text: r.level === "complex" ? "Mavze topildi. Endi uyning ustiga bir marta bosing" : "Tuman topildi. Uyni topib, ustiga bosing" });
+        }
+      }
+      setLocating(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, canEdit, initialBuildings]);
+
   const pickRef = useRef(pick);
   useEffect(() => {
     pickRef.current = pick;
@@ -549,7 +589,7 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
           ) : (
             <div className={cn("flex items-center gap-3 rounded-2xl px-4 py-3 text-sm", panel)}>
               <MapPin className="size-5 shrink-0 text-warn" />
-              <span className="flex-1">{unplaced.length} ta uy hali xaritada joylanmagan</span>
+              <span className="flex-1">{locating ? "Manzil bo‘yicha joy qidirilmoqda…" : `${unplaced.length} ta uy hali xaritada joylanmagan`}</span>
               <button type="button" onClick={() => setPlacing({ kind: "building", id: unplaced[0].id, label: `${unplaced[0].number}-uy` })} className="rounded-lg bg-lime px-3 py-1.5 text-xs font-bold text-brand-900">
                 {unplaced[0].number}-uyni joylash
               </button>

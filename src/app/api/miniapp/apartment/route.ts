@@ -1,4 +1,5 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
+import { locateBuilding } from "@/lib/geocode";
 import { withMini, json, fail, must } from "@/lib/miniapp/server";
 
 type Manual = { district?: string; complex?: string; house?: string; entrance?: number; floor?: number; number?: string; lat?: number; lng?: number };
@@ -27,6 +28,13 @@ export async function POST(req: NextRequest) {
         p_entrance: Number(m.entrance), p_floor: Number(m.floor), p_number: String(m.number).trim().slice(0, 8),
         p_lat: coord(m.lat, 90), p_lng: coord(m.lng, 180),
       }));
+      // Joylashuv yuborilmagan bo'lsa, uyni manzil yozuvidan xaritaga topib qo'yamiz (javobni kutdirmasdan)
+      if (coord(m.lat, 90) === null) {
+        after(async () => {
+          const { data } = await sb.from("apartments").select("building_id").eq("id", id).maybeSingle();
+          if (data?.building_id) await locateBuilding(sb, data.building_id).catch(() => null);
+        });
+      }
       return json({ apartment_id: id });
     }
     if (!b.building || !b.entrance || !b.floor || !b.number) return fail("invalid_apartment_number");
