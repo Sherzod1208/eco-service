@@ -46,6 +46,45 @@ async function search(q: string): Promise<Hit | null> {
   return null;
 }
 
+/** Yandex Geocoder (kalit bo'lsa). Majmua nomlarini ham yaxshi topadi: "Yunusobod Manzara". */
+type YaHit = { lat: number; lng: number; house: boolean; kind: string; name: string };
+async function yandex(q: string): Promise<YaHit | null> {
+  const key = process.env.YANDEX_GEOCODER_KEY;
+  if (!key) return null;
+  const u = new URL("https://geocode-maps.yandex.ru/v1/");
+  u.search = new URLSearchParams({
+    apikey: key, geocode: q, format: "json", lang: "ru_RU", results: "5",
+    ll: "69.28,41.31", spn: "0.5,0.35", rspn: "1",
+  }).toString();
+  try {
+    const r = await fetch(u, { signal: AbortSignal.timeout(6000), cache: "no-store" });
+    if (!r.ok) return null;
+    type Member = { GeoObject: { name: string; Point: { pos: string }; metaDataProperty: { GeocoderMetaData: { kind: string; precision: string } } } };
+    const j = (await r.json()) as { response?: { GeoObjectCollection?: { featureMember?: Member[] } } };
+    for (const m of j.response?.GeoObjectCollection?.featureMember ?? []) {
+      const g = m.GeoObject, meta = g.metaDataProperty.GeocoderMetaData;
+      const [lng, lat] = g.Point.pos.split(" ").map(Number);
+      if (lat < BOX.minLat || lat > BOX.maxLat || lng < BOX.minLng || lng > BOX.maxLng) continue;
+      // butun shahar yoki viloyat — foydasiz natija
+      if (["country", "province", "area", "locality"].includes(meta.kind)) continue;
+      return { lat, lng, house: meta.kind === "house" && ["exact", "number"].includes(meta.precision), kind: meta.kind, name: g.name };
+    }
+  } catch {
+    /* tarmoq xatosi */
+  }
+  return null;
+}
+
+/** Xaritadagi qidiruv qutisi uchun: "Yunusobod Manzara", "Chilonzor 9 kvartal 12" va h.k. */
+export async function searchPlace(q: string): Promise<{ lat: number; lng: number; name: string; house: boolean } | null> {
+  const text = q.trim().slice(0, 150);
+  if (text.length < 2) return null;
+  const y = (await yandex(`Ташкент, ${text}`)) ?? (await yandex(text));
+  if (y) return { lat: y.lat, lng: y.lng, name: y.name, house: y.house };
+  const o = await search(`${text}, Toshkent`);
+  return o ? { lat: o.lat, lng: o.lng, name: text, house: o.house } : null;
+}
+
 /** Bir nechta yozilish variantini sinaydi: avval aniq uy, keyin majmua, oxirida tuman markazi. */
 export async function geocodeAddress(a: { district: string; complex: string; house: string }): Promise<GeoResult | null> {
   const district = a.district.trim(), complex = a.complex.trim(), house = a.house.trim();
@@ -53,6 +92,12 @@ export async function geocodeAddress(a: { district: string; complex: string; hou
   const quarter = complex.match(/(\d{1,3})\s*[-–]?\s*(kvartal|mavze|квартал|массив|mavzesi)?/i)?.[1];
   const named = complex.replace(/\d+/g, "").replace(/kvartal|mavze|квартал/gi, "").trim();
 
+  // 1) Yandex: aniq uy, keyin majmua
+  const yh = await yandex(`Ташкент, ${district}, ${complex}, ${house}`);
+  if (yh?.house) return { level: "house", lat: yh.lat, lng: yh.lng };
+  const yc = await yandex(`Ташкент, ${district}, ${complex}`);
+
+  // 2) OpenStreetMap variantlari
   const houseQ = [
     `${complex} ${house}, ${district}, Toshkent`,
     ...(quarter ? [`${ru}-${quarter}, ${house}, Ташкент`, `${ru} ${quarter} квартал ${house}, Ташкент`] : []),
@@ -62,6 +107,8 @@ export async function geocodeAddress(a: { district: string; complex: string; hou
     const h = await search(q);
     if (h?.house) return { level: "house", lat: h.lat, lng: h.lng };
   }
+  if (yc && yc.kind !== "district") return { level: "complex", lat: yc.lat, lng: yc.lng };
+  if (yh && yh.kind !== "district") return { level: "complex", lat: yh.lat, lng: yh.lng };
   const complexQ = [`${complex}, ${district}, Toshkent`, ...(quarter ? [`${ru}-${quarter}, Ташкент`] : [])];
   for (const q of complexQ) {
     const h = await search(q);

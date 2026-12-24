@@ -3,7 +3,7 @@ import { requireStaff } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { run, check } from "@/lib/server-action";
 import type { ActionState } from "@/lib/action";
-import { locateBuilding } from "@/lib/geocode";
+import { locateBuilding, searchPlace } from "@/lib/geocode";
 
 function coords(lat: number, lng: number) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error("invalid_location");
@@ -26,4 +26,10 @@ export async function autoLocate(buildingId: string): Promise<{ level: "house" |
   await requireStaff(["super_admin", "commercial_manager", "operations_manager"]);
   const sb = await createClient();
   return locateBuilding(sb, buildingId);
+}
+
+/** Xaritadagi qidiruv: manzil yoki majmua nomi bo'yicha joy topadi. */
+export async function findPlace(q: string) {
+  await requireStaff();
+  return searchPlace(q);
 }

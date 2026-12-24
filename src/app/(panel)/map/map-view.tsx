@@ -4,9 +4,9 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { Map as MlMap, GeoJSONSource, MapGeoJSONFeature, MapMouseEvent } from "maplibre-gl";
-import { MapPin, Navigation, Crosshair, X } from "lucide-react";
+import { MapPin, Navigation, Crosshair, X, Search, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { setLocation, autoLocate } from "./actions";
+import { setLocation, autoLocate, findPlace } from "./actions";
 
 export type MapComplex = { id: string; name: string; district: string; lat: number | null; lng: number | null };
 export type MapBuilding = {
@@ -291,6 +291,8 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
   const [pending, startTransition] = useTransition();
   const [ready, setReady] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
 
   const complex = complexes.find((c) => c.id === complexId);
   const inComplex = useMemo(() => buildings.filter((b) => b.complexId === complexId), [buildings, complexId]);
@@ -359,6 +361,20 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
       cancelled = true;
     };
   }, [ready, canEdit, initialBuildings]);
+
+  async function onSearch(e: React.FormEvent) {
+    e.preventDefault();
+    if (query.trim().length < 2) return;
+    setSearching(true);
+    const r = await findPlace(query).catch(() => null);
+    setSearching(false);
+    if (!r) {
+      setMsg({ ok: false, text: "Topilmadi. Boshqacha yozib ko‘ring: masalan “Yunusobod Manzara”" });
+      return;
+    }
+    engine.current?.fly([r.lng, r.lat], r.house ? 17.4 : 16.2);
+    setMsg({ ok: true, text: `📍 ${r.name}${placing ? " — endi uyning ustiga bosing" : ""}` });
+  }
 
   const pickRef = useRef(pick);
   useEffect(() => {
@@ -476,7 +492,12 @@ export function MapView({ complexes, buildings: initialBuildings, initialBuildin
             </button>
           ))}
         </div>
-        <div className="flex-1" />
+        <form onSubmit={onSearch} className={cn("flex h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl px-3 sm:max-w-md", panel)}>
+          {searching ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <Search className={cn("size-4 shrink-0", mut)} />}
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Manzil yoki majmua: Yunusobod Manzara"
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:opacity-60" />
+        </form>
+        <div className="hidden flex-1 lg:block" />
         <div className={cn("flex gap-1 rounded-2xl p-1", panel)}>
           {(["sputnik", "tun", "kun"] as Mode[]).map((m) => (
             <button key={m} type="button" onClick={() => chooseMode(m)} className={cn("rounded-xl px-3 py-2 text-sm font-semibold", mode === m ? "bg-lime text-brand-900" : mut)}>
