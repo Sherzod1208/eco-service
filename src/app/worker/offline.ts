@@ -17,6 +17,9 @@ export type QueuedOp = {
   clientTime: string;
   photo?: Blob;
   photoSha?: string;
+  lat?: number;
+  lng?: number;
+  accuracy?: number;
 };
 
 const DB = "eco-worker";

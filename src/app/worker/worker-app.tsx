@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Play, Square, CheckCircle2, PackageX, Camera, TriangleAlert, QrCode, Wifi, WifiOff, LogOut, RefreshCw,
+  Play, Square, CheckCircle2, PackageX, Camera, TriangleAlert, Wifi, WifiOff, LogOut, RefreshCw,
   ChevronDown, Trophy, Loader2, MapPin, X, Moon, Sun,
 } from "lucide-react";
 import { useTheme } from "next-themes";
@@ -15,7 +15,6 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Logo } from "@/components/logo";
 import { signOut } from "@/app/login/actions";
-import { QrScanner } from "./qr-scanner";
 import { enqueue, listQueue, loadCache, preparePhoto, removeOp, saveCache, uuid, type QueuedOp } from "./offline";
 
 export type WorkerTask = {
@@ -50,7 +49,9 @@ const TXT = {
     reportTitle: "Smena hisoboti", reportPh: "Izoh (ixtiyoriy): qanday muammolar bo‘ldi?", send: "Yuborish", cancel: "Bekor qilish",
     problemTitle: "Muammo turi", estimate: "taxminiy, oy oxirida tasdiqlanadi", all: "Hammasi", todo: "Bajarilmagan",
     noTasks: "Bugun uchun vazifa yo‘q. Vazifalar har kuni 22:00 da ochiladi.", photoTaken: "Rasm olindi", back: "Qolib ketgan xonadonlarga qayting",
-    wastePoint: "Chiqindixona",
+    wastePoint: "Chiqindixona", locating: "Joylashuv aniqlanmoqda…",
+    needLocation: "Telefonda joylashuvni (GPS) yoqing va ruxsat bering", far: "Bino yonida emassiz",
+    managerCheck: "menejer tekshiradi",
   },
   ru: {
     plan: "План на сегодня", done: "Выполнено", left: "Осталось", notPlaced: "Не выставлен", problems: "Проблемные", kpi: "Начисленный KPI",
@@ -63,7 +64,9 @@ const TXT = {
     reportTitle: "Отчёт за смену", reportPh: "Комментарий (необязательно)", send: "Отправить", cancel: "Отмена",
     problemTitle: "Тип проблемы", estimate: "предварительно, утверждается в конце месяца", all: "Все", todo: "Невыполненные",
     noTasks: "На сегодня задач нет. Задачи открываются каждый день в 22:00.", photoTaken: "Фото сделано", back: "Вернитесь к пропущенным квартирам",
-    wastePoint: "Мусорная площадка",
+    wastePoint: "Мусорная площадка", locating: "Определяем местоположение…",
+    needLocation: "Включите геолокацию (GPS) и разрешите доступ", far: "Вы не у дома",
+    managerCheck: "проверит менеджер",
   },
 };
 
@@ -97,7 +100,6 @@ export function WorkerApp(props: {
   const [queue, setQueue] = useState<QueuedOp[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const [scanFor, setScanFor] = useState<string | null>(null);
   const [problemFor, setProblemFor] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [showReport, setShowReport] = useState(false);
@@ -214,15 +216,21 @@ export function WorkerApp(props: {
   async function act(task: WorkerTask, action: QueuedOp["action"], problem?: string, note?: string) {
     if (!checkedIn) return toast.error(T.needCheckin);
     const d = drafts[task.id] ?? {};
+    if (action === "done" && !d.photo) { photoTarget.current = task.id; fileRef.current?.click(); return; }
+    setBusy(task.id);
+    // Proof of service = photo + where the phone is (no stickers on customers' doors).
+    let pos: GeolocationPosition | null = null;
     if (action === "done") {
-      if (!d.qrToken) { setScanFor(task.id); return; }
-      if (!d.photo) { photoTarget.current = task.id; fileRef.current?.click(); return; }
+      const tid = toast.loading(T.locating);
+      pos = await getPosition();
+      toast.dismiss(tid);
+      if (!pos) { setBusy(null); return toast.error(T.needLocation); }
     }
     const op: QueuedOp = {
       opId: uuid(), taskId: task.id, action, qrToken: d.qrToken, problem, note,
       clientTime: new Date().toISOString(), photo: d.photo?.blob, photoSha: d.photo?.sha,
+      lat: pos?.coords.latitude, lng: pos?.coords.longitude, accuracy: pos?.coords.accuracy,
     };
-    setBusy(task.id);
     try {
       if (!navigator.onLine) {
         await enqueue(op);
@@ -231,7 +239,9 @@ export function WorkerApp(props: {
       } else {
         const res = await submitOp(supabase, employeeId, op);
         if (res && res.ok === false) { toast.error(errorMessage(res.error, lang)); router.refresh(); return; }
-        if (res?.suspicious) toast.warning(lang === "ru" ? "Фото отправлено на проверку менеджеру" : "Rasm menejer tekshiruviga yuborildi");
+        if (res?.ok && action === "done" && res.geo_verified === false && res.distance_m != null)
+          toast.warning(`${T.far} (${res.distance_m} m) — ${T.managerCheck}`);
+        else if (res?.suspicious) toast.warning(lang === "ru" ? "Фото отправлено на проверку менеджеру" : "Rasm menejer tekshiruviga yuborildi");
       }
       setTasks((ts) => ts.map((t) => (t.id === task.id ? { ...t, status: action, problem: problem ?? null, completed_at: new Date().toISOString() } : t)));
       setDrafts((x) => { const n = { ...x }; delete n[task.id]; return n; });
@@ -385,8 +395,8 @@ export function WorkerApp(props: {
                     {isOpen && t.status !== "done" && (
                       <div className="space-y-2 border-t border-line bg-surface-2 p-3">
                         <div className="flex gap-2 text-[11px] font-semibold">
-                          <span className={cn("flex items-center gap-1 rounded-full px-2 py-1", d.qrToken ? "bg-ok/15 text-ok" : "bg-muted/10 text-muted")}><QrCode className="size-3" /> QR {d.qrToken ? "✓" : "—"}</span>
                           <span className={cn("flex items-center gap-1 rounded-full px-2 py-1", d.photo ? "bg-ok/15 text-ok" : "bg-muted/10 text-muted")}><Camera className="size-3" /> {d.photo ? "✓" : "—"}</span>
+                          <span className="flex items-center gap-1 rounded-full bg-muted/10 px-2 py-1 text-muted"><MapPin className="size-3" /> GPS</span>
                           {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview */}
                           {d.photo && <img src={d.photo.url} alt="" className="ml-auto size-10 rounded-lg object-cover" />}
                         </div>
@@ -394,8 +404,7 @@ export function WorkerApp(props: {
                           {busy === t.id ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} {T.collected}
                         </Button>
                         <div className="grid grid-cols-2 gap-2">
-                          <Button size="lg" variant="outline" onClick={() => setScanFor(t.id)}><QrCode /> {T.qr}</Button>
-                          <Button size="lg" variant="outline" onClick={() => { photoTarget.current = t.id; fileRef.current?.click(); }}><Camera /> {T.photo}</Button>
+                          <Button size="lg" variant="outline" className="col-span-2" onClick={() => { photoTarget.current = t.id; fileRef.current?.click(); }}><Camera /> {T.photo}</Button>
                           <Button size="lg" variant="warn" disabled={busy === t.id} onClick={() => act(t, "not_placed")}><PackageX /> {T.notPlacedBtn}</Button>
                           <Button size="lg" variant="danger" onClick={() => setProblemFor(t.id)}><TriangleAlert /> {T.report}</Button>
                         </div>
@@ -426,21 +435,6 @@ export function WorkerApp(props: {
         )}
       </div>
 
-      {scanFor && (
-        <QrScanner
-          lang={lang}
-          onClose={() => setScanFor(null)}
-          onResult={(token) => {
-            const t = tasks.find((x) => x.id === scanFor);
-            setScanFor(null);
-            if (!t) return;
-            if (token !== t.apartment.qr_token) { navigator.vibrate?.([100, 60, 100]); toast.error(T.qrBad); return; }
-            setDrafts((d) => ({ ...d, [t.id]: { ...d[t.id], qrToken: token } }));
-            toast.success(T.qrOk);
-          }}
-        />
-      )}
-
       {problemFor && (
         <Sheet title={T.problemTitle} onClose={() => setProblemFor(null)}>
           <ProblemForm lang={lang} T={T} onSubmit={(p, note) => {
@@ -460,6 +454,13 @@ export function WorkerApp(props: {
   );
 }
 
+function getPosition(): Promise<GeolocationPosition | null> {
+  return new Promise((r) => {
+    if (!navigator.geolocation) return r(null);
+    navigator.geolocation.getCurrentPosition(r, () => r(null), { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+  });
+}
+
 async function submitOp(supabase: ReturnType<typeof createClient>, employeeId: string, op: QueuedOp) {
   let path: string | null = null;
   if (op.photo) {
@@ -471,9 +472,10 @@ async function submitOp(supabase: ReturnType<typeof createClient>, employeeId: s
     p_task_id: op.taskId, p_action: op.action, p_qr_token: op.qrToken ?? null,
     p_photo_path: path, p_photo_sha256: op.photoSha ?? null, p_photo_size: op.photo?.size ?? null,
     p_problem: op.problem ?? null, p_note: op.note ?? null, p_client_op_id: op.opId, p_client_time: op.clientTime,
+    p_lat: op.lat ?? null, p_lng: op.lng ?? null, p_accuracy: op.accuracy ?? null,
   });
   if (error) throw error;
-  return data as { ok: boolean; error?: string; suspicious?: boolean };
+  return data as { ok: boolean; error?: string; suspicious?: boolean; geo_verified?: boolean; distance_m?: number | null };
 }
 
 function Sheet({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {

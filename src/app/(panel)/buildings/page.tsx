@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, QrCode, UserCog, ArrowUpDown, CheckCircle2, AlertTriangle } from "lucide-react";
+import { Plus, UserCog, ArrowUpDown, CheckCircle2, AlertTriangle } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
@@ -93,7 +93,6 @@ export default async function BuildingsPage({ searchParams }: { searchParams: Pr
                         <ActionForm action={confirmBuilding}><input type="hidden" name="building_id" value={b.id} />
                           <SubmitButton size="sm"><CheckCircle2 /> {lang === "ru" ? "Подтвердить" : "Tasdiqlash"}</SubmitButton></ActionForm>
                       )}
-                      <Button asChild size="sm" variant="outline"><Link href={`/buildings/${b.id}/qr`}><QrCode /> QR</Link></Button>
                       {canAssign && (
                         <Dialog title={`${b.complex.name}, ${b.number}-uy`} description="Xodim yoki operatsion menejerni biriktirish" trigger={<Button size="sm" variant="outline"><UserCog /> Biriktirish</Button>}>
                           <ActionForm action={assignEmployee} className="space-y-3">

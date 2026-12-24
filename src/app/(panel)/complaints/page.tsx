@@ -20,11 +20,11 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const status = sp.status ?? "open";
   const sb = await createClient();
-  const { data } = await sb.from("complaints").select("id, category, body, status, resolution, created_at, resolved_at, customer:customers(full_name, phone), apartment:apartments(id, code, number, building:buildings(number, complex:residential_complexes(name))), task:daily_tasks(id, task_date, status, completed_at, qr_verified, employee:employees!daily_tasks_employee_id_fkey(full_name), photos:task_photos(storage_path, uploaded_at))")
+  const { data } = await sb.from("complaints").select("id, category, body, status, resolution, created_at, resolved_at, customer:customers(full_name, phone), apartment:apartments(id, code, number, building:buildings(number, complex:residential_complexes(name))), task:daily_tasks(id, task_date, status, completed_at, qr_verified, geo_verified, geo_distance_m, employee:employees!daily_tasks_employee_id_fkey(full_name), photos:task_photos(storage_path, uploaded_at))")
     .eq("status", status).order("created_at", { ascending: false }).limit(100);
   type R = { id: string; category: string; body: string; status: string; resolution: string | null; created_at: string;
     customer: { full_name: string; phone: string } | null; apartment: { id: string; code: string; number: string; building: { number: string; complex: { name: string } } } | null;
-    task: { id: string; task_date: string; status: string; completed_at: string | null; qr_verified: boolean; employee: { full_name: string } | null; photos: { storage_path: string; uploaded_at: string }[] } | null };
+    task: { id: string; task_date: string; status: string; completed_at: string | null; qr_verified: boolean; geo_verified: boolean; geo_distance_m: number | null; employee: { full_name: string } | null; photos: { storage_path: string; uploaded_at: string }[] } | null };
   const rows = (data ?? []) as unknown as R[];
   const paths = rows.flatMap((r) => r.task?.photos.map((p) => p.storage_path) ?? []);
   const signed = paths.length ? (await sb.storage.from("task-photos").createSignedUrls(paths, 600)).data ?? [] : [];
@@ -51,7 +51,7 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
             {r.task && (
               <div className="mt-3 rounded-xl border border-line p-3 text-xs">
                 <p className="font-bold">Dalil: {formatDate(r.task.task_date)} smenasi</p>
-                <p>Status: <Badge tone={STATUS_TONE[r.task.status]}>{t(`task.${r.task.status}`)}</Badge> · Xodim: {r.task.employee?.full_name ?? "—"} · Server vaqti: {formatDateTime(r.task.completed_at)} · QR: {r.task.qr_verified ? "✓" : "—"}</p>
+                <p>Status: <Badge tone={STATUS_TONE[r.task.status]}>{t(`task.${r.task.status}`)}</Badge> · Xodim: {r.task.employee?.full_name ?? "—"} · Server vaqti: {formatDateTime(r.task.completed_at)} · Joylashuv: {r.task.geo_verified || r.task.qr_verified ? "✓" : r.task.geo_distance_m != null ? `${r.task.geo_distance_m} m uzoqda` : "—"}</p>
                 <div className="mt-1 flex gap-2">{r.task.photos.map((p) => <a key={p.storage_path} href={urlOf.get(p.storage_path) ?? undefined} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-semibold text-info"><Camera className="size-3.5" />rasm</a>)}</div>
               </div>
             )}

@@ -13,6 +13,12 @@ import { reviewTask } from "../tasks/actions";
 
 export const metadata = { title: "Muammolar" };
 
+const REASON: Record<string, string> = {
+  far_from_building: "binodan uzoqda olingan",
+  duplicate_photo: "takroriy rasm",
+  stale_capture_time: "eski vaqtli rasm",
+};
+
 export default async function ProblemsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   await requireStaff(["super_admin", "operations_manager"]);
   const { t } = await getT();
@@ -63,7 +69,7 @@ export default async function ProblemsPage({ searchParams }: { searchParams: Pro
             <div className="mt-2 flex flex-wrap gap-2">
               {r.photos.map((p) => (
                 <a key={p.storage_path} href={urlOf.get(p.storage_path) ?? undefined} target="_blank" rel="noreferrer" className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold ${p.is_suspicious ? "bg-danger/10 text-danger" : "bg-info/10 text-info"}`}>
-                  <Camera className="size-3.5" /> {p.is_suspicious ? p.suspicious_reason : "rasm"}
+                  <Camera className="size-3.5" /> {p.is_suspicious ? (REASON[p.suspicious_reason ?? ""] ?? p.suspicious_reason) : "rasm"}
                 </a>
               ))}
             </div>

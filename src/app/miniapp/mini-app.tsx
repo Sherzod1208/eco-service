@@ -660,7 +660,7 @@ function HistoryTab({ t, lang, data }: { t: Texts; lang: Lang; data: Data }) {
                 <span className={cn("absolute -left-[22px] top-1/2 size-3 -translate-y-1/2 rounded-full ring-[3px] ring-surface", x.status === "done" ? "bg-ok" : x.status === "pending" ? "bg-muted" : "bg-warn")} />
                 <div className="min-w-0">
                   <p className="text-sm font-bold">{dayLabel(x.task_date, lang)}</p>
-                  <p className="truncate text-xs text-muted">{[x.completed_at && new Date(x.completed_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tashkent" }), x.worker && shortName(x.worker), x.qr_verified && "QR ✓"].filter(Boolean).join(" · ") || "—"}</p>
+                  <p className="truncate text-xs text-muted">{[x.completed_at && new Date(x.completed_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tashkent" }), x.worker && shortName(x.worker), x.qr_verified && "✓"].filter(Boolean).join(" · ") || "—"}</p>
                 </div>
                 <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold", x.status === "done" ? "bg-ok/12 text-ok" : x.status === "pending" ? "bg-surface-2 text-muted" : "bg-warn/15 text-warn")}>{t.task[x.status] ?? x.status}</span>
               </div>

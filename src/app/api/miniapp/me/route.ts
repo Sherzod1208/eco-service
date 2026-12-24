@@ -24,7 +24,7 @@ export async function GET() {
         .select("id, code, number, floor, entrance_number, building_number, complex_name, subscription_status, start_date, end_date, tariff_id")
         .in("id", aptIds),
       sb.from("daily_tasks")
-        .select("apartment_id, task_date, status, problem, completed_at, qr_verified, employee:employees!daily_tasks_employee_id_fkey(full_name)")
+        .select("apartment_id, task_date, status, problem, completed_at, qr_verified, geo_verified, employee:employees!daily_tasks_employee_id_fkey(full_name)")
         .in("apartment_id", aptIds).gte("task_date", addDays(tashkentToday(), -30)).order("task_date", { ascending: false }),
       sb.from("payment_requests")
         .select("id, apartment_id, tariff_id, created_at, amount, method, status, reject_reason, receipts:payment_receipts(id)")
@@ -37,7 +37,7 @@ export async function GET() {
       apartments: apartments ?? [],
       tasks: (tasks ?? []).map((t) => {
         const emp = t.employee as unknown as { full_name: string } | null;
-        return { apartment_id: t.apartment_id, task_date: t.task_date, status: t.status, problem: t.problem, completed_at: t.completed_at, qr_verified: t.qr_verified, worker: emp?.full_name ?? null };
+        return { apartment_id: t.apartment_id, task_date: t.task_date, status: t.status, problem: t.problem, completed_at: t.completed_at, qr_verified: t.qr_verified || t.geo_verified, worker: emp?.full_name ?? null };
       }),
       payments: (payments ?? []).map((p) => ({ ...p, receipts: undefined, has_receipt: ((p.receipts as unknown[]) ?? []).length > 0 })),
     });

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { QrCode, MapPin } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { daysBetween, tashkentToday } from "@/lib/format";
@@ -80,7 +80,6 @@ export default async function BuildingDetail({ params }: { params: Promise<{ id:
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline"><Link href={`/map?building=${b.id}`}><MapPin /> Xaritada</Link></Button>
-          <Button asChild variant="outline"><Link href={`/buildings/${b.id}/qr`}><QrCode /> QR ({list.length})</Link></Button>
         </div>
       </div>
       <BuildingGrid apartments={list} floors={b.floors} entrances={entrances} />

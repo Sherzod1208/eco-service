@@ -49,15 +49,15 @@ export const REPORTS: Record<string, Def> = {
     roles: ["super_admin", "operations_manager"],
     async build(sb, p, lang) {
       const date = p.date || p.from || tashkentToday();
-      let q = sb.from("daily_tasks").select("task_date, status, problem, completed_at, qr_verified, apartment:apartments(code, number, building:buildings(number)), employee:employees!daily_tasks_employee_id_fkey(full_name)").eq("task_date", date).order("sort_key");
+      let q = sb.from("daily_tasks").select("task_date, status, problem, completed_at, qr_verified, geo_verified, apartment:apartments(code, number, building:buildings(number)), employee:employees!daily_tasks_employee_id_fkey(full_name)").eq("task_date", date).order("sort_key");
       if (p.status) q = q.eq("status", p.status);
       if (p.employee) q = q.eq("employee_id", p.employee);
-      const rows = must(await q) as unknown as { status: string; problem: string | null; completed_at: string | null; qr_verified: boolean; apartment: { code: string; number: string; building: { number: string } }; employee: { full_name: string } | null }[];
+      const rows = must(await q) as unknown as { status: string; problem: string | null; completed_at: string | null; qr_verified: boolean; geo_verified: boolean; apartment: { code: string; number: string; building: { number: string } }; employee: { full_name: string } | null }[];
       return {
         title: `${t(lang, "nav.tasks")} — ${formatDate(date)}`,
-        columns: [{ key: "apt", label: t(lang, "nav.apartments") }, { key: "emp", label: t(lang, "common.employee") }, { key: "status", label: t(lang, "common.status") }, { key: "time", label: "Vaqt" }, { key: "qr", label: "QR" }],
+        columns: [{ key: "apt", label: t(lang, "nav.apartments") }, { key: "emp", label: t(lang, "common.employee") }, { key: "status", label: t(lang, "common.status") }, { key: "time", label: "Vaqt" }, { key: "qr", label: "GPS" }],
         rows: rows.map((x) => ({ apt: `${x.apartment.code} · ${x.apartment.building.number}-uy, ${x.apartment.number}`, emp: x.employee?.full_name ?? "—",
-          status: t(lang, `task.${x.status}`) + (x.problem ? ` (${t(lang, `problem.${x.problem}`)})` : ""), time: formatDateTime(x.completed_at), qr: x.qr_verified ? "✓" : "" })),
+          status: t(lang, `task.${x.status}`) + (x.problem ? ` (${t(lang, `problem.${x.problem}`)})` : ""), time: formatDateTime(x.completed_at), qr: x.geo_verified || x.qr_verified ? "✓" : "" })),
       };
     },
   },

@@ -27,7 +27,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const status = sp.status ?? "all";
   const page = Math.max(1, Number(sp.page ?? 1));
   const sb = await createClient();
-  let q = sb.from("daily_tasks").select("id, status, problem, completed_at, qr_verified, needs_cleanup, apartment:apartments(id, code, number, floor, building:buildings(number, complex:residential_complexes(name)), entrance:entrances(number)), employee:employees!daily_tasks_employee_id_fkey(id, full_name), original:employees!daily_tasks_original_employee_id_fkey(full_name)", { count: "exact" })
+  let q = sb.from("daily_tasks").select("id, status, problem, completed_at, qr_verified, geo_verified, geo_distance_m, needs_cleanup, apartment:apartments(id, code, number, floor, building:buildings(number, complex:residential_complexes(name)), entrance:entrances(number)), employee:employees!daily_tasks_employee_id_fkey(id, full_name), original:employees!daily_tasks_original_employee_id_fkey(full_name)", { count: "exact" })
     .eq("task_date", date).order("sort_key").range((page - 1) * PAGE, page * PAGE - 1);
   if (status !== "all") q = q.eq("status", status);
   if (sp.employee) q = q.eq("employee_id", sp.employee);
@@ -39,7 +39,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   ]);
   const by = (s: string) => (all ?? []).filter((x) => x.status === s).length;
   const present = new Set((att ?? []).filter((a) => a.check_in_at).map((a) => a.employee_id));
-  type Row = { id: string; status: string; problem: string | null; completed_at: string | null; qr_verified: boolean; needs_cleanup: boolean;
+  type Row = { id: string; status: string; problem: string | null; completed_at: string | null; qr_verified: boolean; geo_verified: boolean; geo_distance_m: number | null; needs_cleanup: boolean;
     apartment: { id: string; code: string; number: string; floor: number; building: { number: string; complex: { name: string } }; entrance: { number: number } };
     employee: { id: string; full_name: string } | null; original: { full_name: string } | null };
 
@@ -72,7 +72,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       ]} />
       <Card className="overflow-hidden">
         <Table>
-          <THead><tr><TH>{t("nav.apartments")}</TH><TH>{t("common.employee")}</TH><TH>{t("common.status")}</TH><TH>Vaqt</TH><TH>QR</TH></tr></THead>
+          <THead><tr><TH>{t("nav.apartments")}</TH><TH>{t("common.employee")}</TH><TH>{t("common.status")}</TH><TH>Vaqt</TH><TH>Joylashuv</TH></tr></THead>
           <tbody>
             {((data ?? []) as unknown as Row[]).length === 0 && <EmptyRow cols={5} text={t("common.empty")} />}
             {((data ?? []) as unknown as Row[]).map((x) => (
@@ -82,7 +82,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                 <TD className="text-sm">{x.employee?.full_name ?? "—"}{x.original && x.original.full_name !== x.employee?.full_name && <p className="text-[11px] text-warn">← {x.original.full_name}</p>}</TD>
                 <TD><Badge tone={STATUS_TONE[x.status]} dot>{t(`task.${x.status}`)}</Badge>{x.problem && <p className="mt-0.5 text-[11px] text-warn">{t(`problem.${x.problem}`)}</p>}{x.needs_cleanup && <p className="text-[11px] text-danger">tozalash kerak</p>}</TD>
                 <TD className="text-xs tabular-nums">{formatTime(x.completed_at)}</TD>
-                <TD>{x.qr_verified ? <Badge tone="green">✓</Badge> : "—"}</TD>
+                <TD>{x.geo_verified || x.qr_verified ? <Badge tone="green">✓{x.geo_distance_m != null && ` ${x.geo_distance_m} m`}</Badge> : x.geo_distance_m != null ? <Badge tone="red">{x.geo_distance_m} m</Badge> : "—"}</TD>
               </TR>
             ))}
           </tbody>

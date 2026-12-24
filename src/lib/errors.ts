@@ -10,6 +10,7 @@ const messages: Record<string, { uz: string; ru: string }> = {
   actor_required: { uz: "Tizimga kirgan foydalanuvchi kerak", ru: "Требуется авторизация" },
   qr_mismatch: { uz: "QR-kod bu xonadonga tegishli emas!", ru: "QR-код не принадлежит этой квартире!" },
   photo_required: { uz: "Xizmat rasmini oling", ru: "Сделайте фото" },
+  location_required: { uz: "Joylashuv (GPS) aniqlanmadi. Telefonda GPS ni yoqing", ru: "Не удалось определить местоположение. Включите GPS" },
   subscription_inactive: { uz: "Abonement faol emas — xizmat ko‘rsatib bo‘lmaydi", ru: "Абонемент не активен" },
   not_checked_in: { uz: "Avval “Ish boshlash” tugmasini bosing", ru: "Сначала нажмите «Начать смену»" },
   already_done: { uz: "Xizmat allaqachon bajarilgan", ru: "Уже выполнено" },

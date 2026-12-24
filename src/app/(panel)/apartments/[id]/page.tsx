@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
-import QRCode from "qrcode";
-import { UserPlus, Trash2, RefreshCcw, Camera } from "lucide-react";
+import { UserPlus, Trash2, Camera } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
@@ -13,7 +12,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
-import { addMember, removeMember, updateApartment, regenerateQr } from "../actions";
+import { addMember, removeMember, updateApartment } from "../actions";
 
 export default async function ApartmentDetail({ params }: { params: Promise<{ id: string }> }) {
   const me = await requireStaff(["super_admin", "commercial_manager", "operations_manager"]);
@@ -24,14 +23,13 @@ export default async function ApartmentDetail({ params }: { params: Promise<{ id
   if (!a) notFound();
   const [{ data: members }, { data: tasks }, { data: payments }, { data: workers }, { data: complaints }] = await Promise.all([
     sb.from("apartment_members").select("is_owner, customer:customers(id, full_name, phone, telegram_id, language)").eq("apartment_id", id),
-    sb.from("daily_tasks").select("id, task_date, status, problem, completed_at, qr_verified, employee:employees!daily_tasks_employee_id_fkey(full_name), photos:task_photos(storage_path, is_suspicious)").eq("apartment_id", id).order("task_date", { ascending: false }).limit(30),
+    sb.from("daily_tasks").select("id, task_date, status, problem, completed_at, qr_verified, geo_verified, geo_distance_m, employee:employees!daily_tasks_employee_id_fkey(full_name), photos:task_photos(storage_path, is_suspicious)").eq("apartment_id", id).order("task_date", { ascending: false }).limit(30),
     ["super_admin", "finance_manager"].includes(me.role)
       ? sb.from("payments").select("id, amount, paid_on, service_start, service_end, transaction_ref, method").eq("apartment_id", id).order("paid_on", { ascending: false })
       : Promise.resolve({ data: null }),
     sb.from("employees").select("id, full_name").eq("position", "worker").eq("is_active", true).order("full_name"),
     sb.from("complaints").select("id, body, status, created_at").eq("apartment_id", id).order("created_at", { ascending: false }).limit(10),
   ]);
-  const qr = await QRCode.toString(a.qr_token, { type: "svg", margin: 1, color: { dark: "#102C25" } });
   const paths = (tasks ?? []).flatMap((x) => (x.photos as { storage_path: string }[]).map((p) => p.storage_path));
   const signed = paths.length ? (await sb.storage.from("task-photos").createSignedUrls(paths, 600)).data ?? [] : [];
   const urlOf = new Map(signed.map((s) => [s.path, s.signedUrl]));
@@ -74,12 +72,11 @@ export default async function ApartmentDetail({ params }: { params: Promise<{ id
               );
             })}
           </CardContent></Card>
-        <Card className="p-4 text-center">
-          <div className="mx-auto w-44" dangerouslySetInnerHTML={{ __html: qr }} />
-          <p className="mt-2 font-mono text-[10px] text-muted">{a.qr_token}</p>
-          {["super_admin", "operations_manager"].includes(me.role) && (
-            <ActionForm action={regenerateQr} className="mt-2"><input type="hidden" name="id" value={a.id} /><SubmitButton size="sm" variant="outline"><RefreshCcw /> Yangi QR</SubmitButton></ActionForm>
-          )}
+        <Card className="p-4">
+          <p className="text-sm font-bold">Xizmat qanday tasdiqlanadi</p>
+          <p className="mt-2 text-xs text-muted">Eshikka stiker yopishtirilmaydi. Hodim paket rasmini oladi, telefon esa u shu bino yonida ekanini GPS orqali tekshiradi.</p>
+          {(() => { const last = (tasks ?? []).find((x) => x.status === "done");
+            return last ? <p className="mt-3 text-xs">Oxirgi xizmat: {formatDateTime(last.completed_at)} · {last.geo_verified ? <span className="font-semibold text-ok">joylashuv ✓{last.geo_distance_m != null && ` (${last.geo_distance_m} m)`}</span> : last.geo_distance_m != null ? <span className="font-semibold text-danger">binodan {last.geo_distance_m} m uzoqda</span> : "—"}</p> : null; })()}
         </Card>
       </div>
       <div className="mt-3 grid gap-3 xl:grid-cols-2">
@@ -90,7 +87,7 @@ export default async function ApartmentDetail({ params }: { params: Promise<{ id
               const photos = x.photos as { storage_path: string; is_suspicious: boolean }[];
               return <TR key={x.id}><TD>{formatDate(x.task_date)}</TD>
                 <TD><Badge tone={STATUS_TONE[x.status]}>{t(`task.${x.status}`)}</Badge>{x.problem && <p className="text-[11px] text-warn">{t(`problem.${x.problem}`)}</p>}</TD>
-                <TD className="text-xs">{(x.employee as unknown as { full_name: string } | null)?.full_name}<p className="text-muted">{formatDateTime(x.completed_at)} {x.qr_verified && "· QR ✓"}</p></TD>
+                <TD className="text-xs">{(x.employee as unknown as { full_name: string } | null)?.full_name}<p className="text-muted">{formatDateTime(x.completed_at)} {x.geo_verified ? "· joy ✓" : x.qr_verified ? "· QR ✓" : x.geo_distance_m != null ? `· ${x.geo_distance_m} m uzoqda` : ""}</p></TD>
                 <TD>{photos.map((p) => <a key={p.storage_path} href={urlOf.get(p.storage_path) ?? undefined} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-1 text-xs font-semibold ${p.is_suspicious ? "text-danger" : "text-info"}`}><Camera className="size-3.5" />{p.is_suspicious ? "shubhali" : "rasm"}</a>)}</TD></TR>;
             })}
           </tbody></Table></CardContent></Card>
