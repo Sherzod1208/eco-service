@@ -57,16 +57,22 @@ async function yandexList(params: Record<string, string>): Promise<YaHit[] | nul
     yaIssue = "no_key";
     return null;
   }
-  const u = new URL("https://geocode-maps.yandex.ru/v1/");
-  u.search = new URLSearchParams({ apikey: key, format: "json", lang: "ru_RU", results: "6", ...params }).toString();
+  const qs = new URLSearchParams({ apikey: key, format: "json", lang: "ru_RU", results: "6", ...params }).toString();
   try {
-    const r = await fetch(u, { signal: AbortSignal.timeout(6000), cache: "no-store" });
+    let r = await fetch(`https://geocode-maps.yandex.ru/v1/?${qs}`, { signal: AbortSignal.timeout(6000), cache: "no-store" });
+    // ba'zi kalitlar eski manzilda ishlaydi — shuni ham sinab ko'ramiz
+    if (r.status === 403 || r.status === 401) {
+      const r2 = await fetch(`https://geocode-maps.yandex.ru/1.x/?${qs}`, { signal: AbortSignal.timeout(6000), cache: "no-store" });
+      if (r2.ok) r = r2;
+    }
     if (!r.ok) {
       const body = (await r.text().catch(() => "")).slice(0, 300);
       console.error("[geocode] yandex", r.status, body);
       // Yandex xabarini ko'rsatamiz (kalit unda bo'lmaydi), sababini bilish uchun
       const why = body.match(/"message"\s*:\s*"([^"]{1,120})"/)?.[1] ?? body.replace(/<[^>]+>/g, " ").trim().slice(0, 80);
-      yaIssue = `http_${r.status}${why ? `:${why}` : ""}`;
+      // kalitning o'zini emas, faqat uzunligi va boshini ko'rsatamiz — Yandex kabinetidagi bilan solishtirish uchun
+      const hint = `kalit ${key.length} belgi, “${key.slice(0, 4)}…”`;
+      yaIssue = `http_${r.status}:${why ? `${why}; ` : ""}${hint}`;
       return null;
     }
     type Member = { GeoObject: { name: string; description?: string; Point: { pos: string }; metaDataProperty: { GeocoderMetaData: { kind: string; precision: string; text?: string } } } };
