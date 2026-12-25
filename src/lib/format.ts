@@ -33,11 +33,11 @@ export function tashkentToday(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now);
 }
 
-/** Shift date: the 22:00 shift running past midnight belongs to the previous day (mirrors SQL shift_date()). */
+/** Shift date: flips at 06:00 Tashkent, so tonight's tasks show from the morning; the 22:00 shift running past midnight belongs to the previous day (mirrors SQL shift_date()). */
 export function shiftDate(now = new Date()) {
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(now));
   const today = tashkentToday(now);
-  if (hour >= 12) return today;
+  if (hour >= 6) return today;
   return addDays(today, -1);
 }
 

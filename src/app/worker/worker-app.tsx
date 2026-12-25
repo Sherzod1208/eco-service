@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Play, Square, CheckCircle2, PackageX, Camera, TriangleAlert, Wifi, WifiOff, LogOut, RefreshCw,
-  ChevronDown, Trophy, Loader2, MapPin, X, Moon, Sun,
+  ChevronDown, Trophy, Loader2, MapPin, X, Moon, Sun, Clock,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { createClient } from "@/lib/supabase/client";
@@ -48,8 +48,8 @@ const TXT = {
     qrBad: "QR-kod bu xonadonga tegishli emas!", needPhoto: "Avval rasm oling", needCheckin: "Avval “Ishni boshlash”ni bosing",
     reportTitle: "Smena hisoboti", reportPh: "Izoh (ixtiyoriy): qanday muammolar bo‘ldi?", send: "Yuborish", cancel: "Bekor qilish",
     problemTitle: "Muammo turi", estimate: "taxminiy, oy oxirida tasdiqlanadi", all: "Hammasi", todo: "Bajarilmagan",
-    noTasks: "Bugun uchun vazifa yo‘q. Vazifalar har kuni 22:00 da ochiladi.", photoTaken: "Rasm olindi", back: "Qolib ketgan xonadonlarga qayting",
-    wastePoint: "Chiqindixona", locating: "Joylashuv aniqlanmoqda…",
+    noTasks: "Bugun uchun vazifa yo‘q. Vazifalar har kuni ertalab 06:00 da chiqadi, ish soat 22:00 dan.", photoTaken: "Rasm olindi", back: "Qolib ketgan xonadonlarga qayting",
+    wastePoint: "Chiqindixona", tonight: "Bugungi vazifa", from22: "soat 22:00 dan", apts: "ta xonadon", locating: "Joylashuv aniqlanmoqda…",
     needLocation: "Telefonda joylashuvni (GPS) yoqing va ruxsat bering", far: "Bino yonida emassiz",
     managerCheck: "menejer tekshiradi",
   },
@@ -63,8 +63,8 @@ const TXT = {
     qrBad: "QR-код не от этой квартиры!", needPhoto: "Сначала сделайте фото", needCheckin: "Сначала нажмите «Начать смену»",
     reportTitle: "Отчёт за смену", reportPh: "Комментарий (необязательно)", send: "Отправить", cancel: "Отмена",
     problemTitle: "Тип проблемы", estimate: "предварительно, утверждается в конце месяца", all: "Все", todo: "Невыполненные",
-    noTasks: "На сегодня задач нет. Задачи открываются каждый день в 22:00.", photoTaken: "Фото сделано", back: "Вернитесь к пропущенным квартирам",
-    wastePoint: "Мусорная площадка", locating: "Определяем местоположение…",
+    noTasks: "На сегодня задач нет. Задачи появляются каждый день в 06:00, работа с 22:00.", photoTaken: "Фото сделано", back: "Вернитесь к пропущенным квартирам",
+    wastePoint: "Мусорная площадка", tonight: "Задание на сегодня", from22: "с 22:00", apts: "квартир", locating: "Определяем местоположение…",
     needLocation: "Включите геолокацию (GPS) и разрешите доступ", far: "Вы не у дома",
     managerCheck: "проверит менеджер",
   },
@@ -352,6 +352,15 @@ export function WorkerApp(props: {
             <div className="grid place-items-center rounded-2xl bg-info/10 p-3 text-center text-sm font-bold text-info">{T.ended}<br />{formatTime(attendance!.check_out_at)}</div>
           )}
         </div>
+        {stats.total > 0 && (
+          <div className="flex items-center gap-3 rounded-2xl bg-brand-800 p-3 text-white">
+            <Clock className="size-8 shrink-0 text-lime" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold opacity-70">{T.tonight} · {props.date.split("-").reverse().join(".")}</p>
+              <p className="text-base font-extrabold">{T.from22} · {stats.total} {T.apts}</p>
+            </div>
+          </div>
+        )}
         {wastePoint && <p className="flex items-center gap-1.5 text-xs text-muted"><MapPin className="size-3.5" /> {T.wastePoint}: {wastePoint}</p>}
         {stats.left === 0 && stats.notPlaced > 0 && checkedIn && <p className="rounded-xl bg-warn/10 p-3 text-sm font-semibold text-warn">{T.back}</p>}
 
